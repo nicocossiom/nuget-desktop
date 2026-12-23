@@ -1,0 +1,24 @@
+NuGet Desktop
+
+The app icon adapts the NuGet logo by the NuGet team. The white symbol was
+incorporated into a blue folder. The app can also tint the folder to match
+the selected accent color.
+
+Original logo
+https://github.com/NuGet/Media/blob/main/Images/MainLogo/256x256/nuget_256_mono_w.png
+
+Creative Commons Attribution 2.0 Generic (CC BY 2.0)
+https://creativecommons.org/licenses/by/2.0/
+
+NuGet Desktop is an independent project. Neither Microsoft nor the NuGet
+team is affiliated with or endorses it.
+
+Additional Markdown grammar licenses and source locations are included in Markdown-Grammar-Notices.txt.
+
+Video playback uses libmpv (https://mpv.io/).
+Windows binaries are provided by Endpne.LibMPV.Windows 0.41.0.
+https://www.nuget.org/packages/Endpne.LibMPV.Windows/0.41.0
+https://github.com/mpv-player/mpv/tree/v0.41.0
+
+Optional hosted video support uses yt-dlp, installed separately.
+https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12

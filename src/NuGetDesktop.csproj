@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <DefineConstants Condition="'$(StartupProbe)' == 'true'">$(DefineConstants);STARTUP_PROBE</DefineConstants>
+    <WithAutomation Condition="'$(WithAutomation)' == '' and '$(Configuration)' == 'Release' and '$(RuntimeIdentifier)' != ''">false</WithAutomation>
+    <PublishAot Condition="'$(PublishAot)' == '' and '$(Configuration)' == 'Release' and '$(WithAutomation)' == 'false' and '$(SelfContained)' != 'false'">true</PublishAot>
+    <OutputType>WinExe</OutputType>
+    <Authors>Nicolás Cossío</Authors>
+    <Company>Nicolás Cossío</Company>
+    <Copyright>Copyright © 2026 Nicolás Cossío</Copyright>
+    <RepositoryUrl>https://github.com/nicocossiom/nuget-desktop</RepositoryUrl>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <ApplicationIcon>Assets/NuGetDesktop.ico</ApplicationIcon>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- NuGet.Protocol 6.14 reads flat container indexes with the runtime JSON resolver. -->
+    <JsonSerializerIsReflectionEnabledByDefault Condition="'$(PublishAot)' == 'true'">true</JsonSerializerIsReflectionEnabledByDefault>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <Import Project="../ui-tests/Automation.local.targets" Condition="Exists('../ui-tests/Automation.local.targets')" />
+  <ItemGroup>
+    <AvaloniaResource Include="Assets/NuGetDesktop.png" />
+    <None Include="../NOTICE.txt" Link="NOTICE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="Tests" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
+    <PackageReference Include="Avalonia.Controls.ColorPicker" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
+    <PackageReference Include="NuGet.Protocol" Version="6.14.4" />
+    <ProjectReference Include="../markdown/Markdown.csproj" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true'">
+    <!-- NuGet.Protocol deserializes registry responses through Newtonsoft.Json reflection. -->
+    <TrimmerRootAssembly Include="NuGet.Protocol" />
+    <TrimmerRootAssembly Include="NuGet.Configuration" />
+    <TrimmerRootAssembly Include="NuGet.Packaging" />
+    <TrimmerRootAssembly Include="NuGet.Versioning" />
+  </ItemGroup>
+</Project>

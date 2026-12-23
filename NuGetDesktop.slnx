@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/markdown-preview/">
+    <Project Path="markdown-preview/Markdown.Preview.csproj" />
+  </Folder>
+  <Folder Name="/markdown-tests/">
+    <Project Path="markdown-tests/Markdown.Tests.csproj" />
+  </Folder>
+  <Folder Name="/markdown/">
+    <Project Path="markdown/Markdown.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/NuGetDesktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Tests.csproj" />
+  </Folder>
+</Solution>

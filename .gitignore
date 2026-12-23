@@ -1,0 +1,12 @@
+bin/
+obj/
+artifacts/
+.vs/
+.idea/
+*.user
+.DS_Store
+automation-results/
+TestResults/
+/ui-tests/
+/PROJECT-BRIEF.md
+/*-setup.json

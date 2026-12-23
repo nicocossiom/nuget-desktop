@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../markdown-preview/Sample.md" Link="Sample.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="red.mp4" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../markdown/Markdown.csproj" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Headless" Version="12.1.6" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+  <PropertyGroup>
+    <VideoRid Condition="'$(RuntimeIdentifier)' == ''">$(NETCoreSdkRuntimeIdentifier)</VideoRid>
+    <VideoRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</VideoRid>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(VideoRid)' == 'win-x64' Or '$(VideoRid)' == 'win-arm64'">
+    <PackageReference Include="Endpne.LibMPV.Windows" Version="0.41.0" GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="build" />
+    <None Include="$(PkgEndpne_LibMPV_Windows)/build/$(VideoRid.Substring(4))/libmpv-2.dll" Link="libmpv-2.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
