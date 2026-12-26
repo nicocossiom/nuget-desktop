@@ -1,46 +1,207 @@
-# Architecture
+# NuGet Desktop architecture
 
-NuGet Desktop runs as a single Avalonia desktop process. There is no application server. A user can inspect a local archive without an account or a network connection.
+NuGet Desktop is a .NET 10 application that talks directly to package sources. A user can inspect an archive offline, browse several registries in one tab, or publish a batch to several destinations. Each path needs a different guarantee about the data it uses.
+
+| User action | What determines the result |
+| --- | --- |
+| Browse | The current query and the pages loaded from each source. A recent snapshot can appear while a fresh page loads. |
+| Open a version | The selected source, package ID and version. The downloaded archive must match that identity. |
+| Publish | The bytes held in the dialog and the destinations the user reviewed. The app checks each destination again before writing. |
+
+[Runtime](#runtime) · [Navigation](#navigation) · [Package reads](#package-reads) · [Caching](#caching) · [Authentication](#authentication) · [Publishing](#publishing) · [Distribution](#distribution) · [Contributor map](#contributor-map)
+
+## Runtime
+
+The solution has two runtime projects. The [desktop host](../src/NuGetDesktop.csproj) owns the window, package operations, accounts and persistence. The [Markdown library](../markdown/Markdown.csproj) renders documents using Avalonia controls. It can run independently in the [preview app](../markdown-preview).
 
 ```mermaid
-flowchart LR
-    UI[Window and tabs] --> C[Catalog]
-    UI --> P[Publish review]
-    P --> C
-    C --> L[Local folders]
-    C --> N[NuGet v2 and v3]
-    C --> Cache[Memory and disk caches]
-    UI --> I[GitHub and GitLab]
-    I --> V[OS credential store]
-    C --> A[Package archive]
-    A --> M[Markdown and file previews]
+flowchart TB
+    subgraph Host["Desktop host"]
+        Shell["Shell · window and tabs"]
+        Browse["Browse and package pages"]
+        Publish["Publish dialog"]
+        Catalog["Catalog · one source and login"]
+        Archive["Archive · package bytes and manifest"]
+        Shell --> Browse
+        Shell --> Publish
+        Browse --> Catalog
+        Publish --> Catalog
+        Catalog -->|download| Archive
+        Archive -->|selected files| Publish
+    end
+    Catalog --> Folder["Local folder"]
+    Catalog --> Registry["NuGet v2 or v3"]
+    Shell --> Accounts["GitHub and GitLab APIs"]
+    Shell --> Vault["OS credential store"]
+    Browse -->|README and image callback| Renderer["Markdown library"]
 ```
 
-## From search to package details
+[Program.cs](../src/Program.cs) starts Velopack before initializing Avalonia, loads preferences and applies the theme. [Shell](../src/Shell.cs) builds the window in C#. Files such as [Browse.cs](../src/Browse.cs) and [PackagePages.cs](../src/PackagePages.cs) define parts of that same class. They share the window's controls, clients and operation state.
 
-1. [Program](../src/Program.cs) initializes Velopack, loads preferences and applies the theme. [Shell](../src/Shell.cs) owns the window, active operations and account state. Its partial classes group behavior by screen. [Workspace](../src/Workspace.cs) handles tabs and navigation history.
-2. [Browse](../src/Browse.cs) turns the selected sources, text and filters into searches. Each [Catalog](../src/Catalog.cs) represents one source and its credential context. The client uses NuGet.Protocol for service discovery and metadata. Some filters operate on the loaded batch, so their results can change as more rows arrive.
-3. [PackagePages](../src/PackagePages.cs) opens a specific version. [Archive](../src/Archive.cs) reads its manifest and entries using NuGet.Packaging. Archive reads are limited to 128 MiB. The inspector previews files without loading package assemblies into the process.
-4. [MarkdownView](../markdown/MarkdownView.cs) builds native Avalonia controls from Markdown. The renderer is a separate project with its own [playground](../markdown-preview) and [tests](../markdown-tests). It can load package-relative images through a callback. [RemoteImages](../markdown/RemoteImages.cs) restricts network images to public HTTPS destinations.
+When adding a feature, keep decisions about what to display in the page. [Catalog](../src/Catalog.cs) knows how to ask a source for package data. [Archive](../src/Archive.cs) knows how to interpret the resulting bytes. A local file dropped into the inspector can enter at `Archive` and skip registry discovery and authentication entirely.
 
-## State and credentials
+## Navigation
 
-[Preferences](../src/Sources.cs) stores UI settings, source definitions, favorites and history in the user's local application data directory under `NuGetDesktop`. The app imports NuGet sources. Ordinary source edits stay in the app. Integration setup can also write user-level NuGet settings on Windows after confirmation. A repository's own NuGet configuration can override them.
+A tab remembers how to **reopen a page**. [Workspace.cs](../src/Workspace.cs) gives each document a history of up to 50 routes and a cursor. Each route carries its title, icon, source information and an action that reconstructs the page.
 
-[CredentialVault](../src/CredentialVault.cs) separates credentials by profile and account or source. It uses Windows Credential Manager, macOS Keychain or Linux Secret Service. If storage is unavailable, the user can connect for the current session. Signing out of the app leaves separately configured NuGet credentials in place.
+For example, open a package, go Back, then open a different package. Recording the new route discards the old forward branch. Back and Forward replay the saved action under a restoration guard so replay does not add another history entry. When reopening package details, the app resolves the source by address again. If it was removed or disabled, navigation returns to browsing.
 
-[GitLab](../src/GitLab.cs) handles group and project discovery. [TokenRotation](../src/TokenRotation.cs) checks renewal while the app runs and records a reconnect requirement before sending a rotation request. [GitHub](../src/GitHub.cs) binds an account to an owner-specific package source.
+**History belongs to the tab. Foreground work belongs to the window.** `Shell.Work` cancels the previous foreground operation and only lets the current operation reset the busy indicator. A page that awaits a request must still check cancellation before updating controls. Otherwise a slow response from an earlier tab could overwrite the visible page.
 
-[ReadCache](../src/ReadCache.cs) shares short-lived reads. [PackageDisk](../src/PackageDisk.cs) stores package copies and images on disk. Cached files are unencrypted. Users can disable caching or clear the cache in Package sources.
+The publish dialog has its own cancellation lifetime. The [favorites watcher](../src/Library.cs) also runs independently, checking for updates at startup and every six hours while the app runs.
+
+## Package reads
+
+Consider searching for `Serilog` with two feeds enabled, then opening a result from the second feed.
+
+```mermaid
+sequenceDiagram
+    participant UI as Browse
+    participant A as Catalog A
+    participant B as Catalog B
+    participant P as Package page
+    participant F as Feed B
+    par Search each active source
+        UI->>A: Search(query, offset, page size)
+        A-->>UI: Batch A
+    and
+        UI->>B: Search(query, offset, page size)
+        B-->>UI: Batch B
+    end
+    UI->>UI: Filter each batch and sort loaded rows
+    UI->>P: Open result from B
+    P->>B: Versions(package ID)
+    B-->>P: Version metadata
+    P->>B: OpenVersion(selected identity)
+    opt Archive cache miss
+        B->>F: Download selected version
+        F-->>B: Package bytes
+        B->>B: Check archive identity
+    end
+    B-->>P: Archive
+```
+
+### Why a search can change as you scroll
+
+[Browse.cs](../src/Browse.cs) waits 350 ms after typing before starting a search. It requests a page from each source that still has results. All active sources receive the same offset. Results appear as each source responds. A page size of 25 can therefore yield up to 50 candidates from two sources before local filtering.
+
+[Library.cs](../src/Library.cs) applies advanced criteria to loaded candidates. Sorting also operates on loaded rows. A newly fetched row can move ahead of earlier results. A filter that needs framework or package type information can trigger archive downloads even before the user opens a package. `Catalog` limits concurrent inspections to three across all catalogs.
+
+### How a package becomes a README
+
+1. **Resolve the version.** [PackagePages.cs](../src/PackagePages.cs) gets version metadata first. The page can show available versions while the selected archive loads.
+2. **Read the bytes.** [Catalog.cs](../src/Catalog.cs) uses NuGet.Protocol for service discovery. For a v3 flat container it builds the download URL from `PackageBaseAddress` and the known identity. This avoids a version-list converter that requires dynamic code under Native AOT. Local and other sources can use `FindPackageByIdResource`.
+3. **Check the archive.** The app limits archive reads to 128 MiB and checks the package ID and version against the selection. That check catches a wrong download. Publisher verification would require a separate signature check. [Archive.cs](../src/Archive.cs) uses NuGet.Packaging to read the manifest, target frameworks and files without executing package assemblies.
+4. **Render the document.** [ReadmeRenderer.cs](../src/ReadmeRenderer.cs) supplies the Markdown and a callback for package-relative images. [MarkdownView.cs](../markdown/MarkdownView.cs) parses it with Markdig and creates Avalonia controls. [RemoteImages.cs](../markdown/RemoteImages.cs) checks public HTTPS destinations at connection time when remote images are enabled. The renderer needs no feed credentials to resolve an embedded image.
+
+## Caching
+
+The app separates short-lived query results from files worth keeping across restarts. A cached archive can make a second visit fast even when the version list needs refreshing.
+
+| Data | Lifetime | Scope |
+| --- | --- | --- |
+| Search pages and counts | 30 seconds | In memory, per catalog and query |
+| Version metadata | 60 seconds | In memory, per catalog and package ID |
+| Archive bytes | 90 seconds | In memory, per catalog and identity |
+| Framework and type facts | 5 minutes | In memory, per catalog and identity |
+| Opened packages | 7 days for nuget.org, 1 hour for other remote feeds | On disk, by source address, authentication mode, user and identity |
+| nuget.org landing page | 24 hours | On disk, by page size |
+| Eligible images | 24 hours | On disk, by URL |
+
+[ReadCache.cs](../src/ReadCache.cs) shares a budget of 512 entries and an estimated 24 MiB across the window. An entry larger than half the byte budget bypasses the cache. Local sources and callers requesting a fresh catalog bypass these application caches.
+
+[PackageDisk.cs](../src/PackageDisk.cs) targets 256 MiB. The anonymous, unfiltered first page of nuget.org races a saved snapshot against the live request. If the snapshot wins, a successful live response replaces it. Opening a package follows a separate path through version lookup and `OpenVersion`. Downloading archives just to evaluate a search filter does not populate the persistent package cache.
+
+> **Private package data**
+>
+> Disk copies are unencrypted. Users can disable caching for other remote sources separately in **Settings → Package sources**. Signing out clears private copies and shared cached images. Clearing the cache advances a generation counter so queued writes from the previous generation cannot repopulate it.
+
+## Authentication
+
+A **source** identifies a registry or folder. An **account** identifies a signed-in user. A **catalog** combines one source with the login used for a particular request. This distinction matters when two accounts can read different packages at the same address.
+
+[Shell.Effective](../src/Shell.cs) chooses the authentication mode. `Shell.Client` resolves the login and checks whether an existing catalog can be reused. The same selection logic drives the credential description in Settings.
+
+```mermaid
+flowchart TD
+    Start{"Automatic mode?"}
+    Start -->|No| Explicit["Use the selected mode"]
+    Start -->|Yes| Token{"Connected GitLab token for this server?"}
+    Token -->|Yes| GitLab["GitLab account"]
+    Token -->|No| Config{"Matching NuGet.Config credentials?"}
+    Config -->|Yes| NuGet["NuGet.Config"]
+    Config -->|No| OAuth{"Connected GitLab OAuth session?"}
+    OAuth -->|Yes| GitLab
+    OAuth -->|No| Anonymous["Anonymous"]
+```
+
+With a GitLab OAuth session and matching NuGet credentials, registry requests use the configured credentials. GitLab API discovery can still use the signed-in account. [GitHub Packages](../src/GitHub.cs) uses an explicit account binding for an owner's feed. If an explicitly required login is unavailable, [OpenCatalog](../src/Sources.cs) reports the missing credential.
+
+### What survives closing the app
+
+| Store | Contents | Who uses it |
+| --- | --- | --- |
+| [Application profile](../src/Sources.cs) | Source definitions, UI preferences, favorites and history under `NuGetDesktop` in local application data | NuGet Desktop |
+| [Credential vault](../src/CredentialVault.cs) | Remembered credentials scoped to a profile and account or source | NuGet Desktop through Windows Credential Manager, [macOS Keychain](../src/MacVault.cs) or [Linux Secret Service](../src/LinuxVault.cs) |
+| User-level NuGet.Config | Sources and, on Windows, encrypted credentials written through confirmed integration setup | NuGet clients such as Visual Studio and the .NET SDK |
+
+Ordinary source edits stay in the application profile. If the OS vault is unavailable, a session login lasts until the app closes. Signing out leaves separately configured NuGet credentials in place. Repository-level NuGet settings can override user-level sources.
+
+### Why renewal can require a reconnect
+
+[GitLab token rotation](../src/TokenRotation.cs) runs while the app is open. Before asking GitLab to rotate a token, the app records that the account may need to reconnect. GitLab can invalidate the old token even if the response never reaches the desktop. Blindly retrying would reuse a potentially invalid credential.
+
+On success the app stores the replacement, updates matching encrypted Windows NuGet entries and invalidates cached reads. If the outcome is uncertain, the persisted state lets the app ask the user to reconnect after a restart.
 
 ## Publishing
 
-[PublishDialog](../src/PublishDialog.cs) keeps selected archives in memory, up to 256 MiB per batch. A GitLab group resolves to a project before review. The review checks versions, symbol availability, dependency metadata and the upload endpoint. Changing the selection invalidates approval. A different upload origin requires explicit consent.
+The dialog holds up to **256 MiB of selected archives** in memory. Review and upload use those same bytes. Replacing a file on disk after review cannot silently change what gets sent.
 
-Before an upload, the catalog resolves the destination again and rejects a changed URL. Uploads are independent. If a batch partially succeeds, check publishing history and the registry before retrying. There is no distributed rollback.
+```mermaid
+stateDiagram-v2
+    [*] --> Editing
+    Editing --> Reviewing: Review files and targets
+    Reviewing --> Editing: Blocker or changed selection
+    Reviewing --> Reviewed: Checks passed
+    Reviewed --> Editing: Files, target or key changed
+    Reviewed --> Sending: Publish with required consent
+    Sending --> Results: Record individual outcomes
+```
 
-## Packaging and updates
+[PublishDialog.cs](../src/PublishDialog.cs) implements this with a revision number. Editing the batch increments `revision` and clears consent. Review captures the current revision and destination before awaiting network calls. It can set `approved` only if both are still current. Publish requires a ready dialog, `approved == revision` and any required consent.
 
-[The packaging script](../tools/package.ps1) publishes on the target OS. Release builds use Native AOT by default. [DesktopServices](../src/DesktopServices.cs) checks the build's configured Velopack feed on startup when updates are enabled. The Windows release uses public GitHub Releases. After a successful download the app checks the preference again on exit. The Linux tar archive is updated manually.
+### What review checks
 
-For development and verification, see [Contributing](../CONTRIBUTING.md).
+| Destination | Package upload | Symbols |
+| --- | --- | --- |
+| Local folder | Write a temporary file, then move it into place without overwriting an existing file | Separate file, also protected against overwrite |
+| NuGet v2 | Derive the upload URL from the service address | Unsupported by the v2 path |
+| NuGet v3 | Discover `PackagePublish/2.0.0` | Require `SymbolPackagePublish/4.9.0` |
+| GitLab group | [Choose a project](../src/GroupFeeds.cs) for the upload, keeping the group as the browsing source | Check the selected project's symbol endpoint |
+
+Review uses a fresh catalog for every destination. A duplicate package version blocks publication. An older version or an uncertain version check can require acknowledgment. [PublishingTools.cs](../src/PublishingTools.cs) also reports missing package metadata and dependency issues. A different upload origin requires explicit consent.
+
+### What can still fail after review
+
+Another user could publish the same version while the dialog is open. A registry could also change its advertised upload URL. [Catalog.Publish](../src/Catalog.cs) resolves the endpoint and checks the version again before writing. It rejects a changed endpoint or a newly adverse version result. HTTP uploads disable automatic redirects. Basic credentials are scoped to the source origin, and the NuGet API key is handled separately. For GitHub Packages, the app verifies the HTTPS host and exact owner path before sending the account token as the API key.
+
+**A batch can partially succeed.** Each file and destination has its own outcome. If a package fails, its matching symbols are skipped. Earlier successes remain published. After a timeout, check publishing history and the registry before retrying because the server may have accepted the upload.
+
+## Distribution
+
+[The packaging script](../tools/package.ps1) builds on the target operating system with Native AOT by default. When adding a dependency, exercise its code path in a published build. A passing test under the regular .NET runtime can miss a dynamic-code requirement, as the v3 download path illustrates.
+
+[DesktopServices.cs](../src/DesktopServices.cs) checks for updates at startup on eligible installed builds. The Windows release uses Velopack with public GitHub Releases. After downloading an update, the app checks the user's preference again on exit. Custom builds opt in with `-UpdateFeed`. Linux tar distributions are updated manually.
+
+## Contributor map
+
+| Change | Start here | Regression coverage |
+| --- | --- | --- |
+| Tab behavior and history | [Workspace](../src/Workspace.cs) · [Title bar](../src/TitleBar.cs) | [Workspace tests](../tests/WorkspaceTests.cs) |
+| Search and package details | [Browse](../src/Browse.cs) · [Package pages](../src/PackagePages.cs) | [Desktop tests](../tests/Desktop.cs) |
+| README layout or selection | [Markdown view](../markdown/MarkdownView.cs) · [Selection](../markdown/Selection.cs) | [Renderer tests](../markdown-tests/MarkdownViewTests.cs) |
+| Cache eviction or sign-out | [Package disk](../src/PackageDisk.cs) | [Cache tests](../tests/PackageDiskTests.cs) |
+| Account selection and renewal | [GitHub](../src/GitHub.cs) · [GitLab](../src/GitLab.cs) · [Rotation](../src/TokenRotation.cs) | [GitHub](../tests/GitHubTests.cs) · [GitLab](../tests/GitLab.cs) · [Rotation](../tests/Rotation.cs) |
+| Upload rules | [Publish dialog](../src/PublishDialog.cs) · [Catalog](../src/Catalog.cs) | [Publishing tests](../tests/Publishing.cs) |
+
+See [Contributing](../CONTRIBUTING.md) for local setup, headless tests and platform build commands.
