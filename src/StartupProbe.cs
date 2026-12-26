@@ -24,6 +24,38 @@ internal static class StartupProbe
                 }
                 return null;
             }
+            if (Environment.GetEnvironmentVariable("NUGET_DESKTOP_MEMORY_PROBE") == "1")
+            {
+                async Task Sample(string phase)
+                {
+                    await Task.Delay(1500);
+                    process.Refresh();
+                    var heap = GC.GetGCMemoryInfo();
+                    File.AppendAllText(profile + ".memory", FormattableString.Invariant(
+                        $"{phase} {process.WorkingSet64 >> 20} {process.PrivateMemorySize64 >> 20} {GC.GetTotalMemory(false) >> 20} {heap.TotalCommittedBytes >> 20} {GC.GetTotalAllocatedBytes() >> 20} {GC.CollectionCount(2)}\n"));
+                }
+                async Task Click(string name)
+                {
+                    var button = await Find(name) ?? throw new InvalidOperationException(name);
+                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+                await Find("PackageResult");
+                await Sample("browse");
+                for (int i = 1; i <= 5; i++)
+                {
+                    await Click("PackageResult");
+                    if (await Find("InspectFiles") == null) throw new InvalidOperationException("Details unavailable");
+                    await Sample($"details-{i}");
+                    await Click("PackageBack");
+                    await Find("PackageResult");
+                    await Task.Delay(300);
+                }
+                await Sample("back");
+                await Task.Delay(5000);
+                await Sample("idle");
+                shell.Close();
+                return;
+            }
             var row = await Find("PackageResult");
             var first = Elapsed();
             row?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

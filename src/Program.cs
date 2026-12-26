@@ -6,6 +6,9 @@ namespace NuGetDesktop;
 
 public sealed partial class App : Application
 {
+    Preferences preferences = null!;
+    string startupWarning = "";
+
     [STAThread]
     public static void Main(string[] args)
     {
@@ -21,7 +24,53 @@ public sealed partial class App : Application
             if (e.ExceptionObject is Exception error) Diagnostics.Write(error);
         };
         VelopackApp.Build().Run();
-        AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
+        string? profile = null;
+#if AUTOMATION
+        var endpoint = DesktopAutomation.Start(
+            new DesktopAutomationOptions { AppName = "nuget-desktop" });
+        if (endpoint != null)
+        {
+            var folder = Environment.GetEnvironmentVariable("NUGET_DESKTOP_TEST_DATA")
+                ?? Directory.CreateTempSubdirectory("NuGetDesktop-").FullName;
+            profile = Path.Combine(folder, "preferences.json");
+        }
+#endif
+#if STARTUP_PROBE
+        if (args is ["--startup-probe", var folderPath])
+            profile = Path.Combine(folderPath, "preferences.json");
+#endif
+        var state = Preferences.Load(out var warning, profile);
+        var builder = AppBuilder.Configure(() => new App { preferences = state, startupWarning = warning }).UsePlatformDetect();
+        // Avalonia selects its renderer before the main window is created.
+        if (OperatingSystem.IsWindows() && !state.HardwareAcceleration)
+            builder.With(new Win32PlatformOptions { RenderingMode = [Win32RenderingMode.Software] });
+#if STARTUP_PROBE
+        else if (OperatingSystem.IsWindows() && profile != null &&
+            Enum.TryParse<Win32RenderingMode>(Environment.GetEnvironmentVariable("NUGET_PROBE_GPU"), out var mode))
+        {
+            // Require the requested backend. A software fallback would invalidate GPU measurements.
+            var options = new Win32PlatformOptions { RenderingMode = [mode] };
+            if (Enum.TryParse<Win32CompositionMode>(Environment.GetEnvironmentVariable("NUGET_PROBE_COMPOSITION"), out var composition))
+                options.CompositionMode = [composition];
+            if (Environment.GetEnvironmentVariable("NUGET_PROBE_ADAPTER") is { Length: > 0 } adapter)
+                options.GraphicsAdapterSelectionCallback = devices =>
+                {
+                    for (int i = 0; i < devices.Count; i++)
+                        if (devices[i].Description?.Contains(adapter, StringComparison.OrdinalIgnoreCase) == true)
+                            return i;
+                    throw new InvalidOperationException("Requested GPU unavailable.");
+                };
+            builder.With(options);
+            if (int.TryParse(Environment.GetEnvironmentVariable("NUGET_PROBE_CACHE"), out var mib))
+                builder.With(new SkiaOptions { MaxGpuResourceSizeBytes = mib * 1024L * 1024 });
+        }
+#endif
+        else if (OperatingSystem.IsWindows() && state.PreferredGpu is { Length: > 0 } gpu)
+            builder.With(new Win32PlatformOptions
+            {
+                GraphicsAdapterSelectionCallback = devices => GraphicsAdapters.Select(devices, gpu)
+            });
+        builder.StartWithClassicDesktopLifetime(args);
     }
 
     public override void Initialize()
@@ -36,32 +85,17 @@ public sealed partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            string? profile = null;
-#if AUTOMATION
-            var endpoint = DesktopAutomation.Start(
-                new DesktopAutomationOptions { AppName = "nuget-desktop" });
-            if (endpoint != null)
-            {
-                var folder = Environment.GetEnvironmentVariable("NUGET_DESKTOP_TEST_DATA")
-                    ?? Directory.CreateTempSubdirectory("NuGetDesktop-").FullName;
-                profile = Path.Combine(folder, "preferences.json");
-            }
-#endif
-#if STARTUP_PROBE
-            if (desktop.Args is ["--startup-probe", var folderPath])
-                profile = Path.Combine(folderPath, "preferences.json");
-#endif
-            var state = Preferences.Load(out var warning, profile);
+            var state = preferences;
             Themes.Apply(this, state.Theme, state.Accent, state.AccentSelection);
             if (PlatformSettings != null)
                 PlatformSettings.ColorValuesChanged += (_, _) =>
                 {
                     if (state.Theme == Themes.System && desktop.MainWindow is Shell shell) shell.ApplyAppearance();
                 };
-            desktop.MainWindow = new Shell(state, warning, desktop.Args ?? []);
+            desktop.MainWindow = new Shell(state, startupWarning, desktop.Args ?? []);
 #if STARTUP_PROBE
-            if (desktop.Args is ["--startup-probe", _] && profile != null)
-                StartupProbe.Run((Shell)desktop.MainWindow, profile);
+            if (desktop.Args is ["--startup-probe", _])
+                StartupProbe.Run((Shell)desktop.MainWindow, state.FileName);
 #endif
         }
         base.OnFrameworkInitializationCompleted();

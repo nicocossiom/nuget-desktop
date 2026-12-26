@@ -240,7 +240,17 @@ public sealed partial class Shell
                 actions.Children.Add(Button("Compare versions", () => CompareVersions(package, catalog,
                     versions.Select(m => m.Identity.Version).ToArray())));
             if (!feed.Local && !feed.GitLabGroup) extra.Children.Add(Button("Manage listing…", () => Listing(feed,id,version)));
-            Metadata(package, overview, mark, about, frameworks, dependencies, feed, extra);
+            Metadata(package, overview, mark, about, feed, extra);
+            // The user may already have switched tabs while the archive was downloading.
+            void PopulateSection()
+            {
+                if (tabs.SelectedIndex == 1 && frameworks.Children.Count == 0)
+                    frameworks.Children.Add(FrameworkTable(package));
+                if (tabs.SelectedIndex == 2 && dependencies.Children.Count == 0)
+                    PopulateDependencies(package, dependencies, feed);
+            }
+            tabs.SelectionChanged += (_, _) => PopulateSection();
+            PopulateSection();
             if (!string.IsNullOrWhiteSpace(current.Owners))
             {
                 var owners = Stack(6, Label(L("Owners"), 17), Label(current.Owners));
@@ -282,7 +292,7 @@ public sealed partial class Shell
         return Stack(3, kinds, Columns("*,Auto", snippet, copy));
     }
 
-    void Metadata(Archive package, StackPanel? target = null, Border? mark = null, StackPanel? about = null, StackPanel? frameworks = null, StackPanel? dependencies = null, Feed? feed = null, StackPanel? extra = null)
+    void Metadata(Archive package, StackPanel? target = null, Border? mark = null, StackPanel? about = null, Feed? feed = null, StackPanel? extra = null)
     {
         void Add(params Control[] controls)
         {
@@ -337,10 +347,20 @@ public sealed partial class Shell
             else Add(group);
         }
         if (!string.IsNullOrWhiteSpace(manifest.GetCopyright())) Add(Label(manifest.GetCopyright(), 12, "Muted"));
-        target = frameworks ?? readme;
-        Add(FrameworkTable(package));
-        target = dependencies ?? readme;
-        foreach (var group in manifest.GetDependencyGroups())
+        target = readme;
+        if (manifest.GetReadme() is { Length: > 0 } path)
+        {
+            if (readme == null) Add(Label("README", 20));
+            try { Add(PackageReadme(package, path)); }
+            catch { Add(Label("README unavailable. Check the file in Inspect.")); }
+        }
+        Field("Release notes", manifest.GetReleaseNotes());
+    }
+
+    void PopulateDependencies(Archive package, StackPanel dependencies, Feed? feed)
+    {
+        void Add(Control control) => dependencies.Children.Add(control);
+        foreach (var group in package.Manifest.GetDependencyGroups())
         {
             Add(Label("Dependencies · " + group.TargetFramework.GetShortFolderName(), 17));
             if (!group.Packages.Any()) Add(Label("None", 14, "Muted"));
@@ -374,15 +394,7 @@ public sealed partial class Shell
                 Add(Columns("*,Auto", link, bounds));
             }
         }
-        if (dependencies?.Children.Count == 0) Add(Label("No dependencies."));
-        target = readme;
-        if (manifest.GetReadme() is { Length: > 0 } path)
-        {
-            if (readme == null) Add(Label("README", 20));
-            try { Add(PackageReadme(package, path)); }
-            catch { Add(Label("README unavailable. Check the file in Inspect.")); }
-        }
-        Field("Release notes", manifest.GetReleaseNotes());
+        if (dependencies.Children.Count == 0) Add(Label("No dependencies."));
     }
 
     internal static string DependencyRange(VersionRange range)
@@ -416,6 +428,7 @@ public sealed partial class Shell
     static Control FrameworkTable(Archive package)
     {
         var included = package.Targets.Select(f => f.GetShortFolderName()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (included.Count == 0) return Label("No framework-specific assets declared.");
         var platforms = from version in Enumerable.Range(5, 6)
                         from os in new[] { "windows", "android", "ios", "macos", "maccatalyst", "tvos", "browser" }
                         where version >= 6 || os == "windows"
@@ -430,7 +443,6 @@ public sealed partial class Shell
                 wrap.Children.Add(FrameworkBadge(name, included.Contains(name)));
             table.Children.Add(Columns("110,*", Label(group.Key, 13), wrap));
         }
-        if (included.Count == 0) return Label("No framework-specific assets declared.");
         return table;
     }
 

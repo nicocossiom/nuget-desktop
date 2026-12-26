@@ -40,6 +40,8 @@ flowchart TB
 
 When adding a feature, keep decisions about what to display in the page. [Catalog](../src/Catalog.cs) knows how to ask a source for package data. [Archive](../src/Archive.cs) knows how to interpret the resulting bytes. A local file dropped into the inspector can enter at `Archive` and skip registry discovery and authentication entirely.
 
+On Windows, startup reads the **Hardware acceleration** preference before Avalonia selects a renderer. Software rendering is the default to reduce graphics memory overhead. Users can enable acceleration under **Settings → Appearance**, leave **Preferred GPU** on **Automatic** or choose a [Windows graphics adapter](../src/GraphicsAdapters.cs), then restart. The app matches the saved adapter name at startup and falls back to the first adapter if it is missing. Identically named devices share one entry. Other platforms use their Avalonia defaults.
+
 ## Navigation
 
 A tab remembers how to **reopen a page**. [Workspace.cs](../src/Workspace.cs) gives each document a history of up to 50 routes and a cursor. Each route carries its title, icon, source information and an action that reconstructs the page.
@@ -86,6 +88,8 @@ sequenceDiagram
 [Browse.cs](../src/Browse.cs) waits 350 ms after typing before starting a search. It requests a page from each source that still has results. All active sources receive the same offset. Results appear as each source responds. A page size of 25 can therefore yield up to 50 candidates from two sources before local filtering.
 
 [Library.cs](../src/Library.cs) applies advanced criteria to loaded candidates. Sorting also operates on loaded rows. A newly fetched row can move ahead of earlier results. A filter that needs framework or package type information can trigger archive downloads even before the user opens a package. `Catalog` limits concurrent inspections to three across all catalogs.
+
+The package page builds the framework compatibility table and dependency controls on first selection. Switching back to an already populated section reuses its controls for the current package version.
 
 ### How a package becomes a README
 

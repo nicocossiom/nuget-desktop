@@ -54,6 +54,8 @@ public sealed class Preferences
     public string Language { get; set; } = "en";
     public bool DiskCache { get; set; } = true;
     public bool CacheOtherFeeds { get; set; } = true;
+    public string? PreferredGpu { get; set; }
+    public bool HardwareAcceleration { get; set; }
     public bool LoadRemoteImages { get; set; } = true;
     public bool GroupSources { get; set; } = true;
     public bool LocalCollapsed { get; set; }

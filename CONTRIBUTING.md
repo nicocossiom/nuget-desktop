@@ -16,6 +16,25 @@ Run `dotnet run --project markdown-preview` to work on the renderer independentl
 
 The default tests use temporary profiles, local package fixtures, in-memory HTTP handlers and Avalonia Headless. Leave live test variables unset for routine runs. The optional GitHub check uses the saved account named by `NUGET_TEST_GITHUB_USER`. The GitLab download comparison uses `NUGET_TEST_GITLAB_GROUP`, `NUGET_TEST_GITLAB_PROJECT`, `NUGET_TEST_GITLAB_PACKAGE` and `NUGET_TEST_GITLAB_VERSION`. Use only accounts and feeds you are authorized to test.
 
+## Measure Windows memory usage
+
+With the Native AOT prerequisites below installed, run these from the repository root in PowerShell.
+
+```powershell
+./tools/startup.ps1 -Memory -Online -Runs 1
+./tools/startup.ps1 -Memory -Online -Runs 1 -SkipBuild -HardwareAcceleration
+```
+
+Each run uses a fresh profile, loads nuget.org, opens the first package five times and returns to the feed after each visit. Omit `-Online` to use a local fixture. Compare the working set and private bytes at the same stages. These are point samples, so brief peaks between samples can be higher. Keep the display size, scaling and package the same when comparing runs.
+
+To compare GPU backends, use the same probe build and change one option at a time.
+
+```powershell
+./tools/startup.ps1 -Gpu AngleEgl -CacheMiB 4 -Online -Runs 1 -SkipBuild
+```
+
+`-Gpu` accepts `AngleEgl`, `Wgl` or `Vulkan` and disables renderer fallback for that run. Use `-Composition` to request a specific Windows presentation mode or `-Adapter` to match a device description on backends that support adapter selection. Verify the active GPU with Windows GPU process counters. An unsupported combination can fail at startup. The cache option limits Skia GPU resources only. These overrides apply to probe builds with isolated profiles.
+
 ## Build a distribution
 
 Native AOT requires the native compiler toolchain for your platform. On Windows install Visual Studio C++ build tools and PowerShell 7.4 or newer. From a clean checkout run

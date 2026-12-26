@@ -332,7 +332,10 @@ public sealed class Catalog(Feed feed, SessionLogin? login = null, PackageSource
             timeout.CancelAfter(TimeSpan.FromMinutes(3));
             using var response = await FlatGet(FlatUrl(root, id, $"{version}/{id}.{version}.nupkg"), timeout.Token);
             response.EnsureSuccessStatusCode();
-            if (response.Content.Headers.ContentLength > Archive.MaxBytes) throw new InvalidDataException("Package exceeds 128 MiB.");
+            var length = response.Content.Headers.ContentLength;
+            if (length > Archive.MaxBytes) throw new InvalidDataException("Package exceeds 128 MiB.");
+            // Avoid repeated buffer growth for typical packages. Bound speculative allocation for untrusted lengths.
+            if (length is > 0 and <= 8 * 1024 * 1024) data.Capacity = (int)length.Value;
             await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
             await stream.CopyToAsync(data, timeout.Token);
         }

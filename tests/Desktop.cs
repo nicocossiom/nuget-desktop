@@ -27,6 +27,15 @@ public sealed class DesktopFixture : IDisposable
 [Collection("Avalonia")]
 public class Desktop(DesktopFixture desktopFixture)
 {
+    [Fact]
+    public void AdapterSelectionUsesNameAndFallsBackToDefault()
+    {
+        Avalonia.Platform.PlatformGraphicsDeviceAdapterDescription[] devices =
+            [new() { Description = "Integrated" }, new() { Description = "Discrete" }];
+        Assert.Equal(1, GraphicsAdapters.Select(devices, "Discrete"));
+        Assert.Equal(0, GraphicsAdapters.Select(devices, "Unplugged"));
+    }
+
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UseSkia().UseHeadless(new() { UseHeadlessDrawing = false });
 
     [Fact]
@@ -477,23 +486,46 @@ public class Desktop(DesktopFixture desktopFixture)
                 await Until(() => Buttons().Any(b => b.Name == "PackageResult"));
                 Assert.DoesNotContain(Buttons(), b => b.Name is "NavPublish" or "NavInspect");
                 Click(Buttons().Single(b => b.Name == "NavSettings"));
+                if (OperatingSystem.IsWindows())
+                {
+                    var acceleration = window.GetVisualDescendants().OfType<ToggleSwitch>().Single(t => t.Name == "HardwareAcceleration");
+                    Assert.False(acceleration.IsChecked);
+                    acceleration.IsChecked = true;
+                    Assert.True(Preferences.Load(out _, state.FileName).HardwareAcceleration);
+                    var gpu = window.GetVisualDescendants().OfType<ComboBox>().Single(t => t.Name == "PreferredGpu");
+                    Assert.Equal(0, gpu.SelectedIndex);
+                    if (gpu.ItemCount > 1)
+                    {
+                        gpu.SelectedIndex = 1;
+                        Assert.Equal(gpu.SelectedItem, Preferences.Load(out _, state.FileName).PreferredGpu);
+                        gpu.SelectedIndex = 0;
+                        Assert.Null(Preferences.Load(out _, state.FileName).PreferredGpu);
+                    }
+                    acceleration.IsChecked = false;
+                    Assert.False(gpu.IsEffectivelyVisible);
+                }
                 window.GetVisualDescendants().OfType<RadioButton>().Single(b => b.Name == "SettingsSources").IsChecked = true;
                 Dispatcher.UIThread.RunJobs();
                 Assert.DoesNotContain(Buttons(), b => b.Name == "Test");
                 Assert.Equal(2, Buttons().Count(b => b.Name == "OpenFolder"));
+                var openFolder = Buttons().First(b => b.Name == "OpenFolder");
                 var edit = Buttons().First(b => b.Name == "Edit");
                 Assert.Equal(0, edit.Opacity);
+                Assert.Equal(0, openFolder.Opacity);
                 edit.BringIntoView();
                 await Task.Delay(150);
                 window.MouseMove(edit.TranslatePoint(new Point(10, 10), window)!.Value);
                 Dispatcher.UIThread.RunJobs();
                 Assert.Equal(1, edit.Opacity);
+                Assert.Equal(1, openFolder.Opacity);
                 window.MouseMove(new Point(5, 5));
                 Dispatcher.UIThread.RunJobs();
                 Assert.Equal(0, edit.Opacity);
+                Assert.Equal(0, openFolder.Opacity);
                 edit.Focus();
                 Dispatcher.UIThread.RunJobs();
                 Assert.Equal(1, edit.Opacity);
+                Assert.Equal(1, openFolder.Opacity);
                 var remote = GitHubPackages.Source("team", "unconnected");
                 state.Sources.Add(remote);
                 var missing = new Feed("Missing", Path.Combine(root.FullName, "not-present"), false);
@@ -510,6 +542,13 @@ public class Desktop(DesktopFixture desktopFixture)
                 var testSource = Buttons().Single(b => b.Name == "Test");
                 var result = window.GetVisualDescendants().OfType<TextBlock>().Single(b => b.Name == "SourceTestResult");
                 var footer = window.GetVisualDescendants().OfType<TextBlock>().Single(b => b.Name == "Status");
+                Assert.Equal(0, testSource.Opacity);
+                Assert.False(testSource.IsHitTestVisible);
+                testSource.Focus();
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(1, testSource.Opacity);
+                Assert.True(testSource.IsHitTestVisible);
+                Assert.Equal(0, folders.First().Opacity);
                 Click(testSource);
                 await Until(() => result.Text == "Failed");
                 Assert.False(footer.IsVisible);
@@ -723,6 +762,12 @@ public class Desktop(DesktopFixture desktopFixture)
                 }
                 var sections = window.GetVisualDescendants().OfType<TabControl>().Single(t => t.Name == "PackageSections");
                 Assert.DoesNotContain(Buttons(), b => b.Name == "VersionRow");
+                StackPanel Section(int index) => (StackPanel)((TabItem)sections.Items[index]!).Content!;
+                Assert.Empty(Section(1).Children);
+                Assert.Empty(Section(2).Children);
+                sections.SelectedIndex = 1;
+                Assert.Single(Section(1).Children);
+                Assert.Empty(Section(2).Children);
                 sections.SelectedIndex = 3;
                 await Until(() => Buttons().Any(b => b.Name == "VersionRow"));
                 sections.SelectedIndex = 2;

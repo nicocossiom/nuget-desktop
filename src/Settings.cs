@@ -26,7 +26,7 @@ public sealed partial class Shell
 
         var sections = new (string Id, string Title, string Keywords, Func<Control> View)[]
         {
-            ("Appearance", "Appearance", "theme system dark light colors accent logo selection", AppearanceSettings),
+            ("Appearance", "Appearance", "theme system dark light colors accent logo selection hardware acceleration graphics memory gpu adapter", AppearanceSettings),
             ("Sources", "Package sources", "remote local feeds group registry folder cache disk storage", SourceSettings),
             ("Integrations","Integrations","github gitlab sign in projects groups repositories token OAuth permissions",GitLabSettings),
             ("Shortcuts", "Keyboard shortcuts", "commands keys palette", ShortcutSettings),
@@ -129,7 +129,36 @@ public sealed partial class Shell
             grid.Children.Add(choice);
         }
         accents.Content = AccentSettings(grid);
-        return Stack(16, LanguagePicker(), Card(Stack(12, Label(L("Theme"), 17), grid)), accents);
+        var panel = Stack(16, LanguagePicker(), Card(Stack(12, Label(L("Theme"), 17), grid)), accents);
+        if (OperatingSystem.IsWindows())
+        {
+            var acceleration = Switch("HardwareAcceleration", state.HardwareAcceleration, value => state.HardwareAcceleration = value);
+            AutomationProperties.SetName(acceleration, L("Hardware acceleration"));
+            var rendering = Stack(12, Columns("*,Auto", Stack(4, Label(L("Hardware acceleration"), 17),
+                Label(L("May improve scrolling and video playback at the cost of more memory. Restart the app to apply."), 13, "Muted")), acceleration));
+            var gpu = new ComboBox { Name = "PreferredGpu", HorizontalAlignment = HorizontalAlignment.Stretch };
+            AutomationProperties.SetName(gpu, L("Preferred GPU"));
+            var picker = Stack(6, Label(L("Preferred GPU")), gpu);
+            void UpdatePicker()
+            {
+                picker.IsVisible = state.HardwareAcceleration;
+                if (!picker.IsVisible || gpu.ItemsSource != null) return;
+                var names = GraphicsAdapters.Names();
+                names.Insert(0, L("Automatic"));
+                gpu.ItemsSource = names;
+                gpu.SelectedIndex = Math.Max(0, names.FindIndex(n => n == state.PreferredGpu));
+                gpu.SelectionChanged += (_, _) =>
+                {
+                    state.PreferredGpu = gpu.SelectedIndex > 0 ? gpu.SelectedItem as string : null;
+                    Save();
+                };
+            }
+            UpdatePicker();
+            acceleration.IsCheckedChanged += (_, _) => UpdatePicker();
+            rendering.Children.Add(picker);
+            panel.Children.Add(Card(rendering));
+        }
+        return panel;
     }
 
     // The theme preview, with NuGet Desktop's search field and two package rows.
@@ -224,7 +253,8 @@ public sealed partial class Shell
             details.Margin = new(0, 0, 14, 0);
             var edit = ActionButton("Edit", Pencil, () => Edit(current));
             AutomationProperties.SetName(edit, "Edit " + feed.Name);
-            var actions = Row(edit, toggle);
+            Button primary;
+            var actions = Row();
             if (feed.Local)
             {
                 var error = Label("", 13, "Fail");
@@ -247,34 +277,42 @@ public sealed partial class Shell
                     finally { open.IsEnabled = true; }
                     error.IsVisible = true;
                 };
-                actions.Children.Insert(0, open);
+                primary = open;
             }
-            else actions.Children.Insert(0, SourceTest(feed, () => current));
+            else
+            {
+                primary = SourceTest(feed, () => current, out var result);
+                actions.Children.Add(result);
+            }
+            actions.Children.Add(primary);
+            actions.Children.Add(edit);
+            actions.Children.Add(toggle);
             actions.VerticalAlignment = VerticalAlignment.Center;
             var row = SettingRow(Columns("30,*,Auto", FeedIcon(feed), details, actions));
             row.Background = Brushes.Transparent;
-            // Keep the button in the tab order and reserve its space so other actions stay put.
-            void RevealEdit()
+            // Reserve both buttons’ space and keep them in the tab order.
+            void RevealActions()
             {
-                edit.IsHitTestVisible = row.IsPointerOver || row.IsKeyboardFocusWithin;
-                edit.Opacity = edit.IsHitTestVisible ? 1 : 0;
+                var show = row.IsPointerOver || row.IsKeyboardFocusWithin;
+                primary.IsHitTestVisible = edit.IsHitTestVisible = show;
+                primary.Opacity = edit.Opacity = show ? 1 : 0;
             }
             row.PropertyChanged += (_, e) =>
             {
-                if (e.Property == IsPointerOverProperty || e.Property == IsKeyboardFocusWithinProperty) RevealEdit();
+                if (e.Property == IsPointerOverProperty || e.Property == IsKeyboardFocusWithinProperty) RevealActions();
             };
             details.PointerPressed += (_, e) =>
             {
                 if (e.Pointer.Type == PointerType.Touch) edit.Focus();
             };
-            RevealEdit();
+            RevealActions();
             list.Children.Add(row);
         }
         panel.Children.Add(Card(list));
         return panel;
     }
 
-    Control SourceTest(Feed feed, Func<Feed> source)
+    Button SourceTest(Feed feed, Func<Feed> source, out TextBlock statusLabel)
     {
         var result = Label("", 13);
         result.Name = "SourceTestResult";
@@ -323,7 +361,8 @@ public sealed partial class Shell
                 if (pending == lifetime) { pending = null; test.IsEnabled = true; }
             }
         };
-        return Row(result, test);
+        statusLabel = result;
+        return test;
     }
 
     ToggleSwitch Switch(string name, bool enabled, Action<bool> update)
