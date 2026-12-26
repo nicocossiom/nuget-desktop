@@ -112,8 +112,8 @@ internal sealed class VideoStream(Uri source, HttpClient? transport = null, stri
         catch { return -1; }
     }
 
-    [UnmanagedCallersOnly] static long Size(nint cookie) => From(cookie).length;
-    [UnmanagedCallersOnly] static void Cancel(nint cookie) => From(cookie).Stop();
+    [UnmanagedCallersOnly] static long Size(nint cookie) { try { return From(cookie).length; } catch { return -1; } }
+    [UnmanagedCallersOnly] static void Cancel(nint cookie) { try { From(cookie).Stop(); } catch { /* Never unwind into libmpv. */ } }
     [UnmanagedCallersOnly] static void Close(nint cookie) { }
     public void Stop() => stop.Cancel();
     public void Dispose()

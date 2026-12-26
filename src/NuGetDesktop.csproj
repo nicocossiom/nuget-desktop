@@ -21,6 +21,8 @@
     <AvaloniaResource Include="Assets/NuGetDesktop.png" />
     <None Include="../NOTICE.txt" Link="NOTICE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <AssemblyMetadata Include="UpdateFeed" Value="$(UpdateFeed)" Condition="'$(UpdateFeed)' != ''" />
+    <AssemblyMetadata Include="PreviewUpdates" Value="true" Condition="'$(PreviewUpdates)' == 'true'" />
     <InternalsVisibleTo Include="Tests" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
     <PackageReference Include="Avalonia.Controls.ColorPicker" Version="12.1.6" />

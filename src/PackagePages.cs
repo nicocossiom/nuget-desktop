@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.VisualTree;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Input.Platform;
@@ -12,13 +13,14 @@ namespace NuGetDesktop;
 
 public sealed partial class Shell
 {
-    void Details(Feed feed, string id, string? version, string origin, Action back, VersionRange? requirement = null)
+    void Details(Feed feed, string id, string? version, string origin, Action back, VersionRange? requirement = null, bool replace = false)
     {
+        RememberDetails(feed, id, version, requirement, replace);
         Start(id, feed.Address);
         nestedBack = back;
         page.Children.Clear();
         var returnLabel = $"Back to {origin}";
-        var previous = Button(returnLabel, back);
+        var previous = Button(returnLabel, () => Travel(-1));
         previous.Name = "PackageBack";
         ToolTip.SetTip(previous, returnLabel);
         var caption = Label(returnLabel);
@@ -66,9 +68,11 @@ public sealed partial class Shell
             token.ThrowIfCancellationRequested();
             page.Children.Remove(pending);
             var item = new Bookmark(feed.Address, id, version);
+            state.Visits[VisitKey(item)] = DateTimeOffset.UtcNow;
             state.Recent.Remove(item);
             state.Recent.Insert(0, item);
-            state.Recent = state.Recent.Take(30).ToList();
+            state.Recent = state.Recent.Take(100).ToList();
+            state.Visits = state.Visits.Where(p => state.Recent.Any(b => VisitKey(b) == p.Key)).ToDictionary();
             Save();
             var picker = new ComboBox
             {
@@ -77,9 +81,10 @@ public sealed partial class Shell
                 SelectedIndex = versions.IndexOf(current),
                 MinWidth = 135, MaxWidth = 230, VerticalAlignment = VerticalAlignment.Center
             };
+            Avalonia.Automation.AutomationProperties.SetName(picker, L("Version"));
             picker.SelectionChanged += (_, _) =>
             {
-                if (picker.SelectedItem is string value && value != version) Details(feed, id, value, origin, back);
+                if (picker.SelectedItem is string value && value != version) Details(feed, id, value, origin, back, replace: true);
             };
             string FavoriteName() => state.Favorites.Contains(item) ? "Remove favorite" : "Favorite";
             var favorite = ActionButton(FavoriteName(), Star, null);
@@ -87,7 +92,7 @@ public sealed partial class Shell
             favorite.Click += (_, _) =>
             {
                 if (!state.Favorites.Remove(item)) state.Favorites.Add(item);
-                favorite.Content = Row(Glyph(Star, state.Favorites.Contains(item) ? "Accent" : "Muted"), Label(FavoriteName()));
+                favorite.Content = Row(Glyph(Star, state.Favorites.Contains(item) ? "Accent" : "Muted"), Label(L(FavoriteName())));
                 Save();
             };
             var mark = PackageMark(current.IconUrl);
@@ -97,7 +102,7 @@ public sealed partial class Shell
             heading.Name = "PackageHeading";
             heading.VerticalAlignment = VerticalAlignment.Center;
             Avalonia.Automation.AutomationProperties.SetName(picker, "Version");
-            var versionField = Row(Label("Version", 14, "Muted"), picker);
+            var versionField = Row(Label(L("Version"), 14, "Muted"), picker);
             versionField.Margin = new(24, 0, 0, 0);
             versionField.VerticalAlignment = VerticalAlignment.Center;
             var header = Columns("76,*,Auto", mark, heading, versionField);
@@ -105,7 +110,7 @@ public sealed partial class Shell
             Add(header);
             var targets = new WrapPanel { Name = "PackageTargets", ItemSpacing = 6, LineSpacing = 6, IsVisible = false };
             Add(targets);
-            var about = Stack(10, Label("About", 18));
+            var about = Stack(10, Label(L("About"), 18));
             if (current.Published is { } date) about.Children.Add(Updated(date));
             if (current.DownloadCount is long downloads) about.Children.Add(Row(Glyph(Down), Label($"{downloads:N0} downloads", 13)));
             var actions = new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { favorite } };
@@ -146,7 +151,7 @@ public sealed partial class Shell
             void UpdatePanel()
             {
                 side.IsVisible = !toggle.IsVisible || expanded;
-                toggle.Content = Columns("*,Auto", Label("Package actions and details", 14),
+                toggle.Content = Columns("*,Auto", Label(L("Package actions and details"), 14),
                     Glyph(expanded ? "M5,12 L10,7 15,12" : "M5,7 L10,12 15,7"));
             }
             toggle.Click += (_, _) => { expanded = !expanded; UpdatePanel(); };
@@ -185,8 +190,8 @@ public sealed partial class Shell
             var loadedHistory = false;
             CancellationTokenSource? loadingHistory = null;
             var tabs = new TabControl { Name = "PackageSections", HorizontalContentAlignment = HorizontalAlignment.Stretch };
-            foreach (var (title, body) in new[] { ("README", overview), ("Frameworks", frameworks), ("Dependencies", dependencies), ($"Versions ({versions.Count})", history) })
-                tabs.Items.Add(new TabItem { Header = title, FontSize = 14, Padding = new(8, 9), Content = body });
+            foreach (var (title, body) in new[] { ("README", overview), ("Frameworks", frameworks), ("Dependencies", dependencies), ($"{L("Versions")} ({versions.Count})", history) })
+                tabs.Items.Add(new TabItem { Header = L(title), FontSize = 14, Padding = new(8, 9), Content = body });
             tabs.SelectedIndex = 0;
             main.Children.Add(tabs);
             tabs.DetachedFromVisualTree += (_, _) => loadingHistory?.Cancel();
@@ -208,7 +213,7 @@ public sealed partial class Shell
                     }, ct);
                     ct.ThrowIfCancellationRequested();
                     history.Children.Clear();
-                    history.Children.Add(VersionHistory(rows, version, feed.Local, value => Details(feed, id, value, origin, back)));
+                    history.Children.Add(VersionHistory(rows, version, feed.Local, value => Details(feed, id, value, origin, back, replace: true)));
                     loadedHistory = true;
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
@@ -231,10 +236,14 @@ public sealed partial class Shell
             ToolTip.SetTip(download, $"{package.Length:N0} bytes");
             actions.Children.Add(download);
             AddSymbols(actions, feed, package);
+            if (versions.Count > 1)
+                actions.Children.Add(Button("Compare versions", () => CompareVersions(package, catalog,
+                    versions.Select(m => m.Identity.Version).ToArray())));
+            if (!feed.Local && !feed.GitLabGroup) extra.Children.Add(Button("Manage listing…", () => Listing(feed,id,version)));
             Metadata(package, overview, mark, about, frameworks, dependencies, feed, extra);
             if (!string.IsNullOrWhiteSpace(current.Owners))
             {
-                var owners = Stack(6, Label("Owners", 17), Label(current.Owners));
+                var owners = Stack(6, Label(L("Owners"), 17), Label(current.Owners));
                 owners.Margin = new(0, 4, 0, 0);
                 extra.Children.Add(owners);
             }
@@ -323,7 +332,7 @@ public sealed partial class Shell
         var tags = PackageTags.Split(manifest.GetTags());
         if (tags.Length > 0)
         {
-            var group = Stack(6, Label("Tags", 17), TagButtons(feed, tags));
+            var group = Stack(6, Label(L("Tags"), 17), TagButtons(feed, tags));
             if (extra != null) extra.Children.Insert(0, group);
             else Add(group);
         }
@@ -402,12 +411,7 @@ public sealed partial class Shell
             Add(ActionButton(feed.Name, feed.Local ? Folder : Globe, () => Details(feed, id, null, parent, back, range)));
     }
 
-    static Border FrameworkBadge(string text, bool actual)
-    {
-        var chip = Chip(text);
-        if (actual) { chip.Background = Brush("Accent"); chip.Child = Label(text, 12, "OnAccent"); }
-        return chip;
-    }
+    static Border FrameworkBadge(string text, bool actual) => Chip(text, actual);
 
     static Control FrameworkTable(Archive package)
     {
@@ -460,27 +464,59 @@ public sealed partial class Shell
         var file = await StorageProvider.SaveFilePickerAsync(new() { Title = "Save package", SuggestedFileName = package.FileName });
         if (file == null) return;
         token.ThrowIfCancellationRequested();
-        await using var output = await file.OpenWriteAsync();
-        output.SetLength(0);
-        await package.Open().CopyToAsync(output, token);
+        using var input = package.Open();
+        await SaveFile(file, output => input.CopyToAsync(output, token), token);
         status.Text = "Saved " + file.Name;
     });
 
-    void Choose(Feed? destination) => Work("Choosing file", async token =>
+    static async Task SaveFile(IStorageFile file, Func<Stream, Task> write, CancellationToken ct)
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new() { AllowMultiple = destination == null, FileTypeFilter = [new("NuGet package") { Patterns = ["*.nupkg", "*.snupkg"] }] });
+        if (file.TryGetLocalPath() is { } path)
+        {
+            await ReplaceLocalFile(path, write, ct);
+            return;
+        }
+        ct.ThrowIfCancellationRequested();
+        await using var output = await file.OpenWriteAsync();
+        if (output.CanSeek) output.SetLength(0);
+        await write(output);
+    }
+
+    internal static async Task ReplaceLocalFile(string path, Func<Stream, Task> write, CancellationToken ct)
+    {
+        var temp = Path.Combine(Path.GetDirectoryName(path)!, Path.GetRandomFileName());
+        var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
+        try
+        {
+            await using (stream)
+            {
+                await write(stream);
+                await stream.FlushAsync(ct);
+            }
+            ct.ThrowIfCancellationRequested();
+            File.Move(temp, path, true);
+        }
+        finally
+        {
+            File.Delete(temp);
+        }
+    }
+
+    void Choose() => Work("Choosing file", async token =>
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new() { AllowMultiple = true, FileTypeFilter = [new("NuGet package") { Patterns = ["*.nupkg", "*.snupkg"] }] });
         token.ThrowIfCancellationRequested();
         var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToArray();
         if (paths.Length == 0) return;
-        if (destination != null) Load(paths[0], destination);
-        else AddLocalPackages(paths);
+        AddLocalPackages(paths);
     });
 
     internal void OpenDroppedPackages(params string[] paths)
     {
         if (paths.Length == 0) return;
-        if (paths.Length == 1 && uploadTarget != null) Load(paths[0], uploadTarget);
-        else AddLocalPackages(paths);
+        if (publishDrop != null) { publishDrop(paths); return; }
+        if (uploadTarget != null) { ShowPublish(uploadTarget, paths: paths); return; }
+        AddLocalPackages(paths);
     }
 
     // Keep only paths. Read and validate the selected archive on demand.
@@ -502,10 +538,11 @@ public sealed partial class Shell
 
     void LocalPackages()
     {
+        Record("Inspect packages", LocalPackages);
         Start("Inspect packages");
-        var choose = ActionButton("Choose files…", Folder, () => Choose(null), true);
+        var choose = ActionButton("Choose files…", Folder, () => Choose(), true);
         choose.HorizontalAlignment = HorizontalAlignment.Center;
-        var prompt = Stack(9, Label("Drop packages here", 19),
+        var prompt = Stack(9, Label(L("Drop packages here"), 19),
             Label("Select one or more .nupkg or .snupkg files to inspect.", 14, "Muted"), choose);
         foreach (var child in prompt.Children) child.HorizontalAlignment = HorizontalAlignment.Center;
         prompt.Margin = new(0, 20);
@@ -518,7 +555,7 @@ public sealed partial class Shell
         Add(Columns("*,Auto", Label($"Files ({localPaths.Count})", 17), clear));
         foreach (var path in localPaths)
         {
-            var inspect = ActionButton("Inspect", SearchIcon, () => Load(path, null));
+            var inspect = ActionButton("Inspect", SearchIcon, () => Load(path));
             inspect.Name = "InspectLocal";
             var remove = ActionButton("Remove", "M4,4 L16,16 M16,4 L4,16", () => { localPaths.Remove(path); LocalPackages(); });
             remove.Name = "RemoveLocal";
@@ -530,12 +567,11 @@ public sealed partial class Shell
         }
     }
 
-    void Load(string path, Feed? destination) => Work("Reading package", async token =>
+    void Load(string path) => Work("Reading package", async token =>
     {
         var archive = await Task.Run(() => Archive.Load(path, token), token);
         token.ThrowIfCancellationRequested();
-        if (destination != null) PublishPage(archive, destination);
-        else Inspect(archive);
+        Inspect(archive);
     });
 
     // Keep the actual parent controls so returning preserves tab, tree and version selection.
@@ -584,25 +620,46 @@ public sealed partial class Shell
         var back = ActionButton($"Back to {parentTitle}", "M18,10 H2 M9,3 L2,10 9,17", PushPage(title));
         back.Name = "NestedBack";
         back.MaxWidth = 390;
-        ToolTip.SetTip(back, $"Back to {parentTitle}  ·  Alt+Left");
+        ToolTip.SetTip(back, $"Back to {parentTitle}  ·  {ShortcutText("Back")}");
         page.Children.Insert(0, context == null ? back : Columns("Auto,*", back, Label("   " + context, 13, "Muted")));
     }
 
-    void Inspect(Archive package, Feed? origin = null, bool reviewing = false)
+    void Inspect(Archive package, Feed? origin = null)
     {
-        Nested(package.Symbols ? "Debug symbols" : "Package files", origin?.Name ?? "Local file");
-        Add(Label((package.Symbols ? "Symbols · " : "") + package.Identity.ToString(), 20), Label(package.Manifest.GetAuthors()), Label(package.Manifest.GetDescription()));
-        if (!reviewing) Add(ActionButton("Publish…", Upload, () => PublishPage(package)));
-        var preview = new TextBox
+        Nested("Inspect files", origin?.Name ?? "Local file");
+        Add(Label(package.FileName, 15, "Muted"));
+        var preview = new SelectableTextBlock
         {
-            Name = "FilePreview",
-            IsReadOnly = true,
-            AcceptsReturn = true,
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-            Height = 330,
-            PlaceholderText = "Select a file"
+            Name = "FilePreview", Text = "Select a file", FontSize = 13,
+            FontFamily = new FontFamily("Cascadia Mono,Consolas,Menlo,monospace"),
+            Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Ibeam)
         };
-        var tree = new TreeView { Name = "PackageFiles", Height = 330 };
+        var viewer = new ScrollViewer { Content = preview,
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
+        static Control Entry(string name, bool directory)
+        {
+            var path = directory ? Folder : Path.GetExtension(name).ToLowerInvariant() switch
+            {
+                ".dll" or ".exe" => Cube,
+                ".png" or ".svg" or ".jpg" or ".ico" => "M2,2 H18 V18 H2 Z M2,15 L8,9 12,13 15,10 18,13 M13,6 H14",
+                ".xml" or ".psmdcp" or ".nuspec" or ".cs" or ".json" or ".props" or ".targets" or ".rels" => "M6,5 L1,10 6,15 M14,5 L19,10 14,15 M12,2 L8,18",
+                _ => "M4,1 H12 L17,6 V19 H4 Z M12,1 V6 H17 M7,10 H14 M7,14 H12"
+            };
+            return Row(Glyph(path, directory ? "Ink" : "Muted", 15), Label(name));
+        }
+        var tree = new TreeView { Name = "PackageFiles" };
+        tree.Tapped += (_, e) =>
+        {
+            if (e.Source is not Visual source) return;
+            foreach (var visual in source.GetSelfAndVisualAncestors())
+            {
+                // Leave the built-in expander to handle its own click.
+                if (visual is Avalonia.Controls.Primitives.ToggleButton) return;
+                if (visual is not TreeViewItem node) continue;
+                if (node.ItemCount > 0) node.IsExpanded = !node.IsExpanded;
+                return;
+            }
+        };
         var folders = new Dictionary<string, TreeViewItem>();
         foreach (var path in package.Files)
         {
@@ -614,115 +671,43 @@ public sealed partial class Shell
                 key += "/" + part;
                 if (!folders.TryGetValue(key, out var folder))
                 {
-                    folder = new TreeViewItem { Header = part };
+                    folder = new TreeViewItem { Header = Entry(part, true) };
                     folders[key] = folder;
                     nodes.Add(folder);
                 }
                 nodes = folder.Items;
             }
-            nodes.Add(new TreeViewItem { Header = parts.Last(), Tag = path });
+            nodes.Add(new TreeViewItem { Header = Entry(parts.Last(), false), Tag = path });
         }
         tree.SelectionChanged += (_, _) =>
         {
             if (tree.SelectedItem is TreeViewItem { Tag: string file })
                 Work("Reading file", async token =>
                 {
+                    preview.Inlines = null;
                     preview.Text = "";
+                    viewer.ScrollToHome();
                     var text = await Task.Run(() => package.Preview(file), token);
                     token.ThrowIfCancellationRequested();
-                    preview.Text = text;
+                    var background = ((ISolidColorBrush)Brush("Panel")).Color;
+                    if (Markdown.MarkdownView.HighlightFile(file, text, background) is { } runs)
+                        preview.Inlines = runs;
+                    else preview.Text = text;
                 });
         };
-        var grid = new Grid { ColumnDefinitions = new("2*,3*") };
-        Grid.SetColumn(preview, 1);
-        grid.Children.Add(tree);
-        grid.Children.Add(preview);
+        var grid = Columns("2*,3*", tree, Card(viewer));
+        grid.ColumnSpacing = 12;
+        grid.MinHeight = 240;
+        var inspector = page;
+        void FitFiles(object? sender, SizeChangedEventArgs args)
+        {
+            var height = scroll.Bounds.Height - inspector.Margin.Top - inspector.Margin.Bottom - grid.Bounds.Top;
+            grid.Height = Math.Max(grid.MinHeight, height);
+        }
+        grid.SizeChanged += FitFiles;
+        grid.AttachedToVisualTree += (_, _) => scroll.SizeChanged += FitFiles;
+        grid.DetachedFromVisualTree += (_, _) => scroll.SizeChanged -= FitFiles;
         Add(grid);
-        Metadata(package, feed: origin);
     }
 
-    void PublishPage(Archive package, Feed? destination = null)
-    {
-        Nested(package.Symbols ? "Publish symbols" : "Publish package");
-        var feeds = state.Sources.Where(f => f.Enabled).ToList();
-        if (destination != null && !feeds.Contains(destination)) feeds.Add(destination);
-        var picker = new ComboBox { Name = "Destination", ItemsSource = feeds, PlaceholderText = "Choose destination", MinWidth = 260 };
-        var projectPanel = Stack(8);
-        Feed? project = null;
-        var address = Label("", 13, "Muted");
-        address.Name = "PublishAddress";
-        var key = new TextBox { Name = "PublishApiKey", PasswordChar = '•', PlaceholderText = "Optional API key for this upload", IsVisible = false };
-        var review = Stack(10);
-        picker.SelectionChanged += (_, _) =>
-        {
-            active?.Cancel();
-            review.Children.Clear();
-            if (picker.SelectedItem is Feed feed)
-            {
-                address.Text = feed.Address;
-                key.Text = "";
-                key.IsVisible = !feed.Local && !feed.GitLabGroup;
-                project = null;
-                projectPanel.Children.Clear();
-                if (feed.GitLabGroup) projectPanel.Children.Add(ProjectChooser(feed, chosen =>
-                {
-                    project = chosen;
-                    review.Children.Clear();
-                    address.Text = chosen?.Address ?? feed.Address;
-                }));
-            }
-        };
-        if (destination != null) picker.SelectedItem = destination;
-        var check = ActionButton("Review destination", SearchIcon, () =>
-            {
-                if (picker.SelectedItem is not Feed feed) { status.Text = "Choose a destination first."; return; }
-                if (feed.GitLabGroup)
-                {
-                    if (project == null) { status.Text = "Choose a GitLab project first."; return; }
-                    feed = project;
-                }
-                review.Children.Clear();
-                Work(package.Symbols ? "Checking symbol destination" : "Checking for duplicates", async token =>
-                    {
-                        var catalog = await Client(feed, token, fresh: true);
-                        var endpoint = await Task.Run(() => catalog.CheckDestination(package, token), token);
-                        token.ThrowIfCancellationRequested();
-                        var prompt = Label($"Publish {package.FileName} to {feed.Name}?", 17);
-                        prompt.Name = "PublishSummary";
-                        review.Children.Add(Card(Stack(10, prompt,
-                            Label(endpoint),
-                            Label(feed.Local ? "The folder must be writable. Existing versions are never overwritten." :
-                                "Check the upload URL. The server checks your permissions when you upload.", 13, "Muted"),
-                            ActionButton("Confirm publish", Upload, () =>
-                            {
-                                review.Children.Clear();
-                                var secret = key.Text ?? "";
-                                key.Text = "";
-                                projectPanel.IsEnabled = picker.IsEnabled = false;
-                                review.IsEnabled = false;
-                                Work("Publishing", async ct =>
-                                {
-                                    try
-                                    {
-                                        await (await Client(feed, ct, fresh: true)).Publish(package, endpoint, secret, ct);
-                                        ResetReads();
-                                        ct.ThrowIfCancellationRequested();
-                                        status.Text = $"Published {package.FileName} to {feed.Name}.";
-                                        review.Children.Add(ActionButton("View feed", feed.Local ? Folder : Globe, () => Browse(feed)));
-                                    }
-                                    finally { projectPanel.IsEnabled = picker.IsEnabled = review.IsEnabled = true; }
-                                });
-                            }, true))));
-                    });
-            });
-        check.Bind(IsEnabledProperty, picker.GetObservable(IsEnabledProperty));
-        Add(Label((package.Symbols ? "Symbols · " : "") + package.Identity.ToString(), 20), Label(package.Manifest.GetAuthors()));
-        if (destination != null) Add(ActionButton("Inspect files", SearchIcon, () => Inspect(package, reviewing: true)));
-        if (feeds.Count == 0)
-        {
-            Add(Label("Add or enable a project feed or local folder to publish."), Button("Add source", () => Edit(null)));
-            return;
-        }
-        Add(picker, projectPanel, address, key, check, review);
-    }
 }

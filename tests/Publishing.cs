@@ -4,6 +4,37 @@ using Xunit;
 
 public sealed class Publishing
 {
+    [Fact]
+    public async Task ReviewsVersionsAndRechecksBeforeWriting()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var feed = new Feed("Test", root.FullName);
+            var candidate = Workflow.Fixture("2.0.0");
+            Catalog.VersionReview? result = null;
+            async Task<string> Review() => await new Catalog(feed).CheckDestination(candidate, default, v => result = v);
+            await Review();
+            Assert.Equal("New package", result?.Description);
+            async Task Seed(string version)
+            {
+                var item = Workflow.Fixture(version);
+                await item.Save(Path.Combine(root.FullName, item.FileName), default);
+            }
+            await Seed("2.0.0-rc.2");
+            await Seed("2.0.0-rc.10");
+            var endpoint = await Review();
+            Assert.Equal("Upgrade from 2.0.0-rc.10", result?.Description);
+            await Seed("2.1.0");
+            await Assert.ThrowsAsync<InvalidOperationException>(() => new Catalog(feed).Publish(candidate, endpoint, "", default, result));
+            Assert.False(File.Exists(endpoint));
+            await Review();
+            Assert.True(result?.Older);
+            await new Catalog(feed).Publish(candidate, endpoint, "", default, result);
+            await Assert.ThrowsAsync<InvalidOperationException>(Review);
+        }
+        finally { root.Delete(true); }
+    }
     [Theory]
     [InlineData("https://packages.invalid", "https://packages.invalid/api/v2/package/")]
     [InlineData("https://packages.invalid:9443/nuget/MyFeed", "https://packages.invalid:9443/nuget/MyFeed/")]
@@ -40,7 +71,12 @@ public sealed class Publishing
     public void GitLabUsesDirectoryUrlsOnlyForTheSelectedProject()
     {
         const string project = "https://git.invalid/api/v4/projects/42/packages/nuget";
-        var catalog = new Catalog(Feed.Create("GitLab", project + "/index.json"));
+        var feed = Feed.Create("GitLab", project + "/index.json");
+        var catalog = new Catalog(feed);
+        Assert.Equal("https://git.invalid/team/sub/repo/", Shell.RepositoryLink(feed, "team/sub/repo")?.AbsoluteUri);
+        Assert.Equal("https://git.invalid/team/sub/repo/-/packages", Shell.RegistryLink(feed, "team/sub/repo")?.AbsoluteUri);
+        Assert.Null(Shell.RegistryLink(feed, "../repo"));
+        Assert.Null(Shell.RegistryLink(feed, "//example.org/repo"));
         foreach (var endpoint in new[] { project, project + "/symbolpackage" })
         {
             Assert.Equal(endpoint + "/", catalog.PublishUrl(new Uri(endpoint)));

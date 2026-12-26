@@ -13,6 +13,7 @@ public sealed partial class Shell
 {
     internal enum Frame { Windows, Mac, Linux }
     Image? titleIcon;
+    TextBlock? searchCaption;
 
     // Leave non-client hit testing to the platform.
     Control WithTitleBar(Control workspace, Frame frame)
@@ -22,25 +23,33 @@ public sealed partial class Shell
         WindowDecorations = WindowDecorations.BorderOnly;
         ExtendClientAreaTitleBarHeightHint = 44;
         titleIcon = new Image { Width = 28, Height = 28, Source = appIcon };
-        var title = Label("NuGet Desktop", 14);
-        title.FontWeight = Avalonia.Media.FontWeight.SemiBold;
-        var identity = Row(titleIcon, title);
-        identity.Margin = new(mac ? 10 : 18, 0, 0, 0);
+        var identity = Row(titleIcon, sidebarToggle);
+        identity.Margin = new(mac ? 8 : 14, 0, 10, 0);
         identity.VerticalAlignment = VerticalAlignment.Center;
-        identity.IsHitTestVisible = false;
-
+        titleIcon.IsHitTestVisible = false;
+        Avalonia.Automation.AutomationProperties.SetName(titleIcon, "NuGet Desktop");
+        WindowDecorationProperties.SetElementRole(sidebarToggle, WindowDecorationsElementRole.User);
+        var tabs = TitleTabs();
+        shortcutHint = Label(state.Shortcuts.ContainsKey("Palette") ? ShortcutText("Palette") : mac ? "⌘ K" : "Ctrl K", 11, "Ink");
+        var key = new Border
+        {
+            Padding = new(5, 1), CornerRadius = new(4), BorderThickness = new(1,1,1,2), Child = shortcutHint,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        key.Bind(Border.BorderBrushProperty, key.GetResourceObservable("PanelEdge"));
+        key.Bind(Border.BackgroundProperty, key.GetResourceObservable("Raised"));
+        var content = Row(Glyph(SearchIcon, "Ink", 15), searchCaption = Label(L("Search"), 13), key);
+        content.Spacing = 7;
         var search = new Button
         {
-            Name = "TitleSearch",
-            Classes = { "titleSearch" },
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            VerticalAlignment = VerticalAlignment.Center,
-            MaxWidth = 240,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Content = Columns("46,*,46", new Border { HorizontalAlignment = HorizontalAlignment.Left, Child = Glyph(SearchIcon, size: 15) },
-                new Border { HorizontalAlignment = HorizontalAlignment.Center, Child = Label("Search", 13, "Muted") },
-                new Border { HorizontalAlignment = HorizontalAlignment.Right, Child = Label(mac ? "⌘ K" : "Ctrl K", 12, "Muted") })
+            Name = "TitleSearch", Classes = { "titleSearch" }, VerticalAlignment = VerticalAlignment.Center,
+            Content = content
         };
+        var actions = Row(search, inbox);
+        actions.Spacing = 6;
+        actions.Margin = new(0, 0, mac ? 12 : 6, 0);
+        WindowDecorationProperties.SetElementRole(actions, WindowDecorationsElementRole.User);
+        shortcutHint.TextWrapping = TextWrapping.NoWrap;
         AutomationProperties.SetName(search, "Search packages and commands");
         WindowDecorationProperties.SetElementRole(search, WindowDecorationsElementRole.User);
         search.Click += (_, _) =>
@@ -80,8 +89,8 @@ public sealed partial class Shell
             Height = 45,
             BorderThickness = new(0, 0, 0, 1),
             Child = mac
-                ? Columns("260,*,260", Row(controls, identity), search, new Border())
-                : Columns("210,*,210", identity, search, controls)
+                ? Columns("Auto,Auto,*,42,Auto", controls, identity, tabs, new Border(), actions)
+                : Columns("Auto,*,42,Auto,Auto", identity, tabs, new Border(), actions, controls)
         };
         bar.Bind(Border.BackgroundProperty, bar.GetResourceObservable("Canvas"));
         bar.Bind(Border.BorderBrushProperty, bar.GetResourceObservable("Line"));
@@ -91,7 +100,7 @@ public sealed partial class Shell
             if (!search.IsPointerOver) dismissPalette?.Invoke();
         }, RoutingStrategies.Tunnel);
         if (frame == Frame.Windows && OperatingSystem.IsWindows())
-            InstallWindowsHitTest(bar, search, controls);
+            InstallWindowsHitTest(bar, sidebarToggle, tabs.Child!, actions, controls);
 
         void SyncState()
         {
@@ -130,7 +139,7 @@ public sealed partial class Shell
         };
     }
 
-    void InstallWindowsHitTest(Border bar, Button search, StackPanel controls)
+    void InstallWindowsHitTest(Border bar, params Control[] interactive)
     {
         // BorderOnly can report HTCLIENT over custom decorations. Let Windows
         // handle caption drags, double clicks and the system menu on empty space.
@@ -143,7 +152,9 @@ public sealed partial class Shell
             var edge = WindowState == WindowState.Maximized ? 0 : 8;
             if (point.Y < edge || point.Y >= bar.Bounds.Height || point.X < edge || point.X >= bar.Bounds.Width - edge)
                 return 0;
-            if (search.Bounds.Contains(point) || controls.Bounds.Contains(point)) return 0;
+            foreach (var control in interactive)
+                if (bar.TranslatePoint(point, control) is { } local && new Rect(control.Bounds.Size).Contains(local))
+                    return 0;
             handled = true;
             return caption;
         });

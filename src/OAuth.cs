@@ -23,6 +23,33 @@ public static class GitLabOAuth
 {
     public const string Scopes = "api";
 
+    // Deploy public client IDs alongside the executable. Never share an ID across origins.
+    internal static Dictionary<string, string> SharedClients(string directory)
+    {
+        var clients = new Dictionary<string, string>();
+        var path = Path.Combine(directory, "gitlab-oauth.json");
+        try
+        {
+            if (!File.Exists(path)) return clients;
+            using var json = JsonDocument.Parse(File.ReadAllBytes(path));
+            if (json.RootElement.ValueKind != JsonValueKind.Object) return clients;
+            foreach (var item in json.RootElement.EnumerateObject())
+            {
+                if (!Uri.TryCreate(item.Name, UriKind.Absolute, out var origin) ||
+                    origin.Scheme != "https" || origin.UserInfo.Length != 0 ||
+                    origin.AbsolutePath != "/" || origin.Query + origin.Fragment != "" ||
+                    item.Value.ValueKind != JsonValueKind.String) continue;
+                var id = item.Value.GetString()?.Trim();
+                if (!string.IsNullOrEmpty(id)) clients[origin.AbsoluteUri] = id;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            // Manual registration remains available if deployment settings are unavailable.
+        }
+        return clients;
+    }
+
     public static string Redirect(int port) => $"http://127.0.0.1:{port}/callback/";
 
     /// <summary>A random 43-character verifier and its S256 challenge, both in base64url without padding.</summary>

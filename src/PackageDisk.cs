@@ -34,11 +34,29 @@ internal sealed class PackageDisk(string profile, long budget = 256L << 20)
     static string Hash(string key) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
     string Location(string key)
     {
-        var prefix = key.StartsWith("landing-", StringComparison.Ordinal) ? "page-" :
+        var prefix = key.StartsWith("image-", StringComparison.Ordinal) ? "image-" : key.StartsWith("landing-", StringComparison.Ordinal) ? "page-" :
             key.StartsWith("https://api.nuget.org/v3/index.json\n", StringComparison.Ordinal) ? "public-" : "other-";
-        return Path.Combine(root, prefix + Hash(key) + ".cache");
+        var address = key.Split('\n')[0];
+        return Path.Combine(root, prefix + (prefix == "other-" ? Hash(address) + "-" : "") + Hash(key) + ".cache");
     }
     static string Key(string scope, PackageIdentity id) => $"{scope}\n{id.Id.ToLowerInvariant()}\n{id.Version.ToNormalizedString()}";
+
+    internal async Task<byte[]?> Image(Uri uri, Func<Task<byte[]?>> fetch, int limit, CancellationToken ct)
+    {
+        if (uri.Scheme != "https" || uri.Query.Length != 0 || uri.UserInfo.Length != 0) return await fetch();
+        var key = $"image-{limit}-{uri.AbsoluteUri}";
+        var epoch = Generation;
+        var file = new FileInfo(Location(key));
+        try
+        {
+            if (Fresh(file, TimeSpan.FromDays(1), limit)) return await File.ReadAllBytesAsync(file.FullName, ct);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        var bytes = await fetch();
+        if (bytes is { Length: > 0 } && bytes.Length <= limit)
+            await Write(key, path => File.WriteAllBytesAsync(path, bytes, ct), epoch, ct);
+        return bytes;
+    }
 
     internal async Task<Archive?> Find(string scope, PackageIdentity id, TimeSpan age, CancellationToken ct)
     {
@@ -104,7 +122,7 @@ internal sealed class PackageDisk(string profile, long budget = 256L << 20)
         foreach (var file in folder.EnumerateFiles("*.cache").OrderByDescending(f => f.LastWriteTimeUtc))
         {
             var hours = file.Name.StartsWith("other-", StringComparison.Ordinal) ? 1 :
-                file.Name.StartsWith("page-", StringComparison.Ordinal) ? 24 : 168;
+                (file.Name.StartsWith("page-", StringComparison.Ordinal) || file.Name.StartsWith("image-", StringComparison.Ordinal)) ? 24 : 168;
             if (file.LastWriteTimeUtc < now.AddHours(-hours) || used + file.Length > budget) file.Delete();
             else used += file.Length;
         }
@@ -120,6 +138,25 @@ internal sealed class PackageDisk(string profile, long budget = 256L << 20)
         finally { gate.Release(); }
     }
 
+    internal Task<long> FeedSize(Feed feed, bool clear) => Task.Run(async () =>
+    {
+        await gate.WaitAsync();
+        try
+        {
+            if (clear) Interlocked.Increment(ref generation);
+            if (!Directory.Exists(root)) return 0L;
+            var prefix = "other-" + Hash(feed.Address) + "-";
+            long bytes = 0;
+            foreach (var file in new DirectoryInfo(root).EnumerateFiles("*.cache"))
+            {
+                if (Public(feed) ? !file.Name.StartsWith("public-") && !file.Name.StartsWith("page-") : !file.Name.StartsWith(prefix)) continue;
+                if (clear) file.Delete(); else bytes += file.Length;
+            }
+            return bytes;
+        }
+        finally { gate.Release(); }
+    });
+
     internal Task Clear(bool otherOnly = false)
     {
         Interlocked.Increment(ref generation);
@@ -132,7 +169,17 @@ internal sealed class PackageDisk(string profile, long budget = 256L << 20)
         try
         {
             if (Directory.Exists(root))
-                foreach (var path in Directory.EnumerateFiles(root, otherOnly ? "other-*.cache" : "*.cache")) File.Delete(path);
+            {
+                Exception? failure = null;
+                foreach (var path in Directory.EnumerateFiles(root, "*.cache"))
+                {
+                    var name = Path.GetFileName(path);
+                    if (otherOnly && !name.StartsWith("other-") && !name.StartsWith("image-")) continue;
+                    try { File.Delete(path); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { failure ??= ex; }
+                }
+                if (failure != null) throw new IOException("Some cache files are still in use.", failure);
+            }
         }
         finally { gate.Release(); }
     }

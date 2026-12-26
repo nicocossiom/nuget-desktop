@@ -10,7 +10,7 @@ public sealed partial class Shell
     {
         var selected = new HashSet<string>(initial?.Targets ?? []);
         bool all = initial?.All ?? true;
-        var compatible = new CheckBox { Content = "Include compatible", Name = "IncludeCompatible", IsChecked = initial?.Compatible ?? true };
+        var compatible = new CheckBox { Content = L("Include compatible"), Name = "IncludeCompatible", IsChecked = initial?.Compatible ?? true };
         var summary = Label("", 12, "Muted");
         void Update()
         {
@@ -47,7 +47,7 @@ public sealed partial class Shell
         }
         ModeButtons();
         ToolTip.SetTip(modes, "Require all selected frameworks or at least one.");
-        var panel = Stack(3, Columns("*,Auto", Label("Frameworks", 16), summary), compatible, modes);
+        var panel = Stack(3, Columns("*,Auto", Label(L("Frameworks"), 16), summary), compatible, modes);
         panel.Name = "Framework";
         foreach (var (title, items) in new[] { (".NET", Frameworks[1..7]), (".NET Core", Frameworks[7..14]),
                      (".NET Standard", Frameworks[14..23]), (".NET Framework", Frameworks[23..]) })

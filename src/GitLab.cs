@@ -7,6 +7,10 @@ namespace NuGetDesktop;
 
 internal static class GitLabRegistry
 {
+    // Browser sign-in can discover projects even when NuGet endpoints reject OAuth.
+    internal static FeedAuth RegistryAuth(bool oauth, bool configured) =>
+        oauth && configured ? FeedAuth.Config : FeedAuth.GitLab;
+
     internal static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromSeconds(30) };
     internal static Uri? Server(Feed feed)
     {
@@ -22,7 +26,7 @@ internal static class GitLabRegistry
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync(AppJson.Default.JsonElement, ct);
     }
-    internal static async Task<List<Feed>> Discover(HttpClient http, Uri server, string token, Feed? group, bool groups, string query, CancellationToken ct, Action<Feed>? discovered = null)
+    internal static async Task<List<Feed>> Discover(HttpClient http, Uri server, string token, Feed? group, bool groups, string query, CancellationToken ct, Action<Feed>? discovered = null, Action<Feed, Uri>? avatar = null)
     {
         var path = groups ? "groups?all_available=false" : "projects?membership=true&archived=false";
         if (group != null)
@@ -31,22 +35,33 @@ internal static class GitLabRegistry
             path = "groups/" + new Uri(group.Address).Segments[4].TrimEnd('/') + "/projects?include_subgroups=true&with_shared=false&archived=false";
         }
         var result = new Dictionary<long, Feed>();
+        var seen = new HashSet<long>();
         for (int page = 1; ; page++)
         {
             var items = await Get(http, server, path + $"&search={Uri.EscapeDataString(query)}&per_page=100&page={page}", token, ct);
-            int before = result.Count;
+
+            var before = seen.Count;
             foreach (var item in items.EnumerateArray())
             {
+
                 long id = item.GetProperty("id").GetInt64();
+                if (!seen.Add(id) || !groups && Disabled(item)) continue;
                 var name = item.GetProperty(groups ? "full_path" : "path_with_namespace").GetString()!;
                 var registry = Feed.Create(name, new Uri(server, $"/api/v4/{(groups ? $"groups/{id}/-" : $"projects/{id}")}/packages/nuget/index.json").AbsoluteUri);
                 ct.ThrowIfCancellationRequested();
+                if (!groups && Avatar(server, item) is { } image) avatar?.Invoke(registry, image);
                 if (result.TryAdd(id, registry)) discovered?.Invoke(registry);
             }
-            if (items.GetArrayLength() < 100 || result.Count == before) break;
+            if (items.GetArrayLength() < 100 || seen.Count == before) break;
         }
         return result.Values.OrderBy(f => f.Name).ToList();
     }
+    // Never send the account token to a URL supplied in project metadata.
+    internal static Uri? Avatar(Uri server, JsonElement project) =>
+        project.TryGetProperty("avatar_url", out var url) && url.ValueKind == JsonValueKind.String &&
+        !string.IsNullOrWhiteSpace(url.GetString()) && project.TryGetProperty("id", out var id) && id.TryGetInt64(out var number)
+            ? new Uri(server, $"/api/v4/projects/{number}/avatar") : null;
+
     internal static bool Disabled(JsonElement project) => project.TryGetProperty("packages_enabled", out var enabled) && enabled.ValueKind == JsonValueKind.False || project.TryGetProperty("package_registry_access_level", out var access) && access.GetString() == "disabled";
     internal static string Access(JsonElement project)
     {
@@ -65,11 +80,11 @@ internal static class GitLabRegistry
 
 public sealed partial class Shell
 {
-    internal sealed record SavedGit(string User, string Token, OAuthSession? Session, string Client);
+    internal sealed record SavedGit(string User, string Token, OAuthSession? Session, string Client, RotationPlan? Plan = null, RotationPlan? Info = null, DateOnly? LastRotation = null, bool Reconnect = false);
     async Task StoreGit(Uri server, GitAccount account, bool remember)
     {
         var address = server.AbsoluteUri;
-        if (remember && await Task.Run(() => vault.Store("gitlab", address, new SavedGit(account.User, account.Session == null ? account.Token : "", account.Session, account.Client))))
+        if (remember && await Task.Run(() => vault.Store("gitlab", address, new SavedGit(account.User, account.Session == null ? account.Token : "", account.Session, account.Client, account.Plan, account.Info, account.LastRotation))))
         {
             if (!state.RememberedGitLab.Contains(address)) state.RememberedGitLab.Add(address);
         }
@@ -85,16 +100,23 @@ public sealed partial class Shell
     {
         public string User = user, Token = token, Client = client;
         public OAuthSession? Session = session;
+        public RotationPlan? Plan, Info;
+        public DateOnly? LastRotation;
+        public bool Reconnect;
+        public string? RotationWarning;
+        public Action? RefreshRotation;
         public SemaphoreSlim Refresh = new(1, 1);
     }
     readonly Dictionary<Uri, GitAccount> accounts = [];
-    const int CallbackPort = 51789;
+    const int CallbackPort = 51863;
     async Task<string> ApiToken(Uri server, CancellationToken ct)
     {
         if (!accounts.TryGetValue(server, out var account)) throw new InvalidOperationException($"Connect to {server.Authority} in Settings → Integrations first.");
         await account.Refresh.WaitAsync(ct);
         try
         {
+            if (account.Reconnect || account.Info?.IsExpired(Today) == true)
+                throw new InvalidOperationException("Reconnect GitLab in Settings → Integrations.");
             if (account.Session is { } s && s.AboutToExpire(DateTimeOffset.UtcNow))
             {
                 var fresh = await GitLabOAuth.Renew(server, account.Client, CallbackPort, s.Renewal);
@@ -124,47 +146,63 @@ public sealed partial class Shell
     Control GitLabSettings() => GitLabSettings(null, null);
     Control GitLabSettings(Uri? target, Action? connected)
     {
-        var url = new TextBox { Name = "GitLabServer", IsReadOnly = target != null, Text = target?.AbsoluteUri ?? accounts.Keys.FirstOrDefault()?.AbsoluteUri ?? state.Sources.Select(GitLabRegistry.Server).FirstOrDefault(s => s != null)?.AbsoluteUri ?? "https://gitlab.com" };
-        var pat = new TextBox { Name = "GitLabToken", PasswordChar = '•', PlaceholderText = "Personal access token" };
-        var client = new TextBox { Name = "GitLabClient", PlaceholderText = "OAuth application ID" };
+        var url = new TextBox { Name = "GitLabServer", IsReadOnly = target != null, Text = target?.AbsoluteUri ?? reconnectServer?.AbsoluteUri ?? accounts.Keys.FirstOrDefault()?.AbsoluteUri ?? state.Sources.Select(GitLabRegistry.Server).FirstOrDefault(s => s != null)?.AbsoluteUri ?? "https://gitlab.com" };
+        var pat = new TextBox { Name = "GitLabToken", PasswordChar = '•', PlaceholderText = L("Personal access token") };
         var list = Stack(10);
-        var remember = new CheckBox { Name = "RememberGitLab", Content = "Remember in " + CredentialVault.Name, IsChecked = true };
+        var form = new Border { IsVisible = target != null || reconnectServer != null };
+        var count = Label("", 13, "Muted");
+        var chevron = new Border();
+        void Expand(bool expanded)
+        {
+            list.IsVisible = expanded;
+            chevron.Child = Glyph(expanded ? "M4,7 L10,13 16,7" : "M7,4 L13,10 7,16");
+        }
+        var group = Stack(10);
+        var remember = new CheckBox { Name = "RememberGitLab", Content = L("Remember in ") + CredentialVault.Name, IsChecked = true };
+        var automatic = new CheckBox { Name = "AutomaticRotation", Content = L("Automatically renew this dedicated token"), IsChecked = true };
+        remember.IsCheckedChanged += (_, _) => automatic.IsEnabled = remember.IsChecked == true;
+        void Reconnect(Uri server)
+        {
+            form.IsVisible = true;
+            url.Text = server.AbsoluteUri;
+            automatic.IsChecked = accounts[server].Plan != null;
+            pat.BringIntoView();
+            pat.Focus();
+        }
         Uri? Origin()
         {
             if (Uri.TryCreate(url.Text, UriKind.Absolute, out var origin) && origin.Scheme == "https" && origin.UserInfo + origin.Query + origin.Fragment == "" && origin.AbsolutePath == "/") return origin;
             return null;
         }
-        void Restore() => client.Text = Origin() is { } origin ? state.OAuthClients.GetValueOrDefault(origin.AbsoluteUri) : null;
-        Restore();
-        url.TextChanging += (_, _) => { pat.Text = ""; Restore(); };
-        void Open(bool token)
+        url.TextChanging += (_, _) => pat.Text = "";
+        void Open()
         {
             if (Origin() is not { } server) { status.Text = "Enter an HTTPS GitLab server origin."; return; }
-            var uri = token ? TokenForm(server) : new Uri(server, "/-/user_settings/applications");
-            Work("Opening GitLab", async _ => await Launcher.LaunchUriAsync(uri));
+            Work("Opening GitLab", async _ => await Launcher.LaunchUriAsync(TokenForm(server)));
         }
-        void Connect(bool oauth)
+        void Connect()
         {
-            if (Origin() is not { } server)
-            {
-                status.Text = "Enter an HTTPS GitLab server origin."; return;
-            }
-            var id = client.Text?.Trim() ?? "";
+            if (Origin() is not { } server) { status.Text = "Enter an HTTPS GitLab server origin."; return; }
             var token = pat.Text?.Trim() ?? "";
             pat.Text = "";
-            if ((oauth ? id : token).Length == 0) { status.Text = oauth ? "Enter an OAuth application ID." : "Enter a personal access token."; return; }
+            if (token.Length == 0) { status.Text = "Enter a personal access token."; return; }
+            var persist = remember.IsChecked == true;
+            var renew = persist && automatic.IsChecked == true;
             Work("Connecting to GitLab", async ct =>
             {
-                OAuthSession? session = null;
-                if (oauth)
-                {
-                    session = await GitLabOAuth.SignIn(server, id, CallbackPort, address => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(address) { UseShellExecute = true }), ct);
-                    token = session.Access;
-                }
                 var user = await GitLabRegistry.Get(GitLabRegistry.Http, server, "user", token, ct);
                 ct.ThrowIfCancellationRequested();
-                if (oauth) { state.OAuthClients[server.AbsoluteUri] = id; Save(); }
-                var next = new GitAccount(user.GetProperty("username").GetString()!, token, session, id);
+                var next = new GitAccount(user.GetProperty("username").GetString()!, token, null, "");
+                try
+                {
+                    next.Info = await RotationPlan.Inspect(GitLabRegistry.Http, server, token, ct);
+                    if (renew && next.Info.Days >= 2) next.Plan = next.Info;
+                }
+                catch (Exception) when (!ct.IsCancellationRequested)
+                {
+                    next.RotationWarning = "Expiry unavailable. Check token permissions before enabling renewal.";
+                }
+                ct.ThrowIfCancellationRequested();
                 IsEnabled = false;
                 try
                 {
@@ -172,23 +210,32 @@ public sealed partial class Shell
                     if (prior != null) await prior.Refresh.WaitAsync(ct);
                     try
                     {
-                        await StoreGit(server, next, remember.IsChecked == true);
-                        accounts[server] = next;
+                        await StoreGit(server, next, persist);
+                        if (!state.RememberedGitLab.Contains(server.AbsoluteUri)) next.Plan = null;
+                        accounts[server] = next; Navigation();
+                        if (prior is { Reconnect: true } && prior.User == next.User && persist && state.RememberedGitLab.Contains(server.AbsoluteUri))
+                            UpdateWindowsToken(server, next, prior.Token);
+                        RefreshNotices();
                         if (prior != null) await ForgetPrivateCache(); else ResetReads();
                     }
                     finally { prior?.Refresh.Release(); }
                 }
                 finally { IsEnabled = true; }
                 ct.ThrowIfCancellationRequested();
-                if (connected != null) connected(); else Draw();
+                if (connected != null) connected(); else { form.IsVisible = false; Expand(true); Draw(server); }
+                if (next.Plan?.Due <= Today) CheckRenewals(server);
             });
         }
-        void Draw()
+        void Draw(Uri? signedIn = null)
         {
             list.Children.Clear();
+            count.Text = accounts.Count.ToString();
+            group.IsVisible = accounts.Count > 0;
             foreach (var (server, account) in accounts)
             {
-                list.Children.Add(Card(Stack(10, Columns("*,Auto", Stack(3, Label($"@{account.User} · {server.Authority}", 17), Label(state.RememberedGitLab.Contains(server.AbsoluteUri) ? CredentialVault.Name : "This session", 12, "Muted")), Button("Sign out", async () =>
+                list.Children.Add(Card(Stack(10, Columns("Auto,*,Auto", Row(GitLabMark(), new Border()), Stack(3,
+                    Label($"@{account.User} · {server.Authority}", 17),
+                    Label("GitLab · " + (state.RememberedGitLab.Contains(server.AbsoluteUri) ? CredentialVault.Name : "This session"), 12, "Muted")), Button("Sign out", async () =>
                 {
                     active?.Cancel();
                     IsEnabled = false;
@@ -196,52 +243,68 @@ public sealed partial class Shell
                     try
                     {
                         if (state.RememberedGitLab.Contains(server.AbsoluteUri) && !await Task.Run(() => vault.Forget("gitlab", server.AbsoluteUri))) { status.Text = "Could not remove the saved GitLab credential."; return; }
-                        state.RememberedGitLab.Remove(server.AbsoluteUri); accounts.Remove(server); Save(); Draw();
+                        state.RememberedGitLab.Remove(server.AbsoluteUri); accounts.Remove(server); Navigation(); RefreshNotices(); Save(); Draw();
                         await ForgetPrivateCache();
                     }
                     finally { account.Refresh.Release(); IsEnabled = true; }
-                })), RegistryBrowser(server, null, null))));
+                })), RotationSettings(server, account, () => Reconnect(server)), GroupRecommendations(server, account, signedIn == server), RegistryBrowser(server))));
             }
         }
         if (target == null) Draw();
-        var methods = new TabControl { Name = "GitLabAuth", HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
-        var callback = new TextBox { Text = GitLabOAuth.Redirect(CallbackPort), IsReadOnly = true };
-        methods.Items.Add(new TabItem
+        var methods = Stack(10,
+            Label(L("Create a dedicated personal access token with the api scope. This grants broad read and write access, including publishing. Choose a legacy token and the latest expiration date GitLab allows."), 13, "Muted"),
+            ActionButton("Create token", "M10,3 V17 M3,10 H17", Open), pat, remember, automatic,
+            Label(L("Renewal runs only while the app is open. It invalidates copies in scripts and on other devices. Matching encrypted Windows user NuGet.Config entries are updated on renewal or reconnect."), 12, "Muted"),
+            ActionButton("Connect", PlugIcon, Connect, true));
+        var cancel = Button("Cancel", () => { pat.Text = ""; form.IsVisible = false; });
+        cancel.IsVisible = target == null;
+        form.Child = Card(Stack(12, Columns("*,Auto", Row(GitLabMark(), Label(L("Connect GitLab"), 18)), cancel),
+            Label(L("Server"), 13, "Muted"), url, methods));
+        if (target != null) return form;
+
+        var add = ActionButton("Add integration", "M10,3 V17 M3,10 H17", null, true);
+        static MenuItem Provider(string name, Control icon, string description)
         {
-            Header = "Browser sign-in",
-            Content = Stack(10,
-            Label("Use an existing personal, group or instance OAuth application. For a new one, turn off Confidential, select api and paste this redirect URI.", 13, "Muted"),
-            callback, ActionButton("Register application", Globe, () => Open(false)), client,
-            ActionButton("Sign in with GitLab", Globe, () => Connect(true), true))
-        });
-        methods.Items.Add(new TabItem
+            var item = new MenuItem
+            {
+                Name = "Add" + name,
+                Header = Columns("42,*", new Viewbox { Width = 26, Height = 26, Child = icon },
+                    Stack(2, Label(name, 15), Label(description, 12, "Muted"))),
+                MinWidth = 250
+            };
+            Avalonia.Automation.AutomationProperties.SetName(item, name);
+            return item;
+        }
+        var git = Provider("GitLab", GitLabMark(), "Connect a package registry");
+        var hub = Provider("GitHub", GitHubMark(), "Connect GitHub Packages");
+        var menu = new MenuFlyout { Items = { git, hub } };
+        hub.Click += (_, _) => { active?.Cancel(); menu.Hide(); form.IsVisible = false; pat.Text = ""; };
+        var connections = GitHubConnections(hub, git);
+        add.Flyout = menu;
+        git.Click += (_, _) =>
         {
-            Header = "Access token",
-            Content = Stack(10,
-            Label("Create token opens GitLab in your browser with the name, description and api scope filled in. Choose a legacy token and the latest expiration date your server allows. Review access before creating it, then paste the token here.", 13, "Muted"),
-            Label("The api scope grants broad read and write access, including publishing to your projects.", 13, "Muted"),
-            ActionButton("Create token", Globe, () => Open(true)), pat, ActionButton("Connect", Connection, () => Connect(false), true))
-        });
-        methods.SelectedIndex = 0;
-        return Stack(14, Card(Stack(12, Row(GitLabMark(), Label("GitLab", 20)), Label("Server", 13, "Muted"), url, remember, methods,
-            Label("Sign out to remove this account from NuGet Desktop. Unremembered sessions end when you close the app.", 12, "Muted"))), list);
+            menu.Hide();
+            pat.Text = "";
+            form.IsVisible = true;
+            url.Focus();
+            url.SelectAll();
+        };
+        var toggle = Button("", null);
+        toggle.Name = "ToggleGitLab";
+        toggle.Content = Row(chevron, GitLabMark(), Label("GitLab", 17), count);
+        toggle.Click += (_, _) => Expand(!list.IsVisible);
+        Expand(true);
+        group.Children.Add(toggle);
+        group.Children.Add(list);
+        return Stack(14, Columns("*,Auto", Label(L("Connections"), 18), add), form, connections, group);
     }
-    Control ProjectChooser(Feed group, Action<Feed?> choose)
+    Control RegistryBrowser(Uri server)
     {
-        var server = GitLabRegistry.Server(group);
-        if (server == null) return Label("Unsupported GitLab group URL.");
-        if (accounts.ContainsKey(server)) return RegistryBrowser(server, group, choose);
-        var host = new ContentControl();
-        host.Content = GitLabSettings(server, () => host.Content = RegistryBrowser(server, group, choose));
-        return host;
-    }
-    Control RegistryBrowser(Uri server, Feed? group, Action<Feed?>? choose)
-    {
-        var query = new TextBox { Name = "GitLabRegistrySearch", PlaceholderText = group == null ? "Search by name" : "Search projects in " + group.Name };
+        var query = new TextBox { Name = "GitLabRegistrySearch", PlaceholderText = L("Search by name") };
         var output = Stack(8);
         void Search(bool groups)
         {
-            choose?.Invoke(null); output.Children.Clear();
+            output.Children.Clear();
             Work("Finding GitLab registries", async ct =>
             {
                 var token = await ApiToken(server, ct);
@@ -251,11 +314,11 @@ public sealed partial class Shell
                 output.Children.Add(combo); output.Children.Add(details);
                 combo.SelectionChanged += (_, _) =>
                 {
-                    active?.Cancel(); choose?.Invoke(null); details.Children.Clear();
+                    active?.Cancel(); details.Children.Clear();
                     if (combo.SelectedItem is not Feed feed) return;
                     void Ready()
                     {
-                        if (choose != null) { choose(feed); return; }
+
                         details.Children.Add(Label(feed.Address, 13, "Muted"));
                         var existing = state.Sources.Find(f => f.Address == feed.Address);
                         details.Children.Add(Button(existing == null ? "Add feed" : existing.Enabled ? "Open feed" : "Edit disabled feed", () =>
@@ -278,7 +341,7 @@ public sealed partial class Shell
                         Ready();
                     });
                 };
-                await GitLabRegistry.Discover(GitLabRegistry.Http, server, token, group, groups, query.Text ?? "", ct, feeds.Add);
+                await GitLabRegistry.Discover(GitLabRegistry.Http, server, token, null, groups, query.Text ?? "", ct, feeds.Add);
                 ct.ThrowIfCancellationRequested();
                 if (feeds.Count == 0)
                 {
@@ -289,7 +352,7 @@ public sealed partial class Shell
         }
         query.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) Search(false); };
         var actions = Row(Button("Find projects", () => Search(false)));
-        if (group == null) actions.Children.Add(Button("Find groups", () => Search(true)));
+        actions.Children.Add(Button("Find groups", () => Search(true)));
         return Stack(8, Columns("*,Auto", query, actions), output);
     }
 }

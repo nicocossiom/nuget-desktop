@@ -77,7 +77,7 @@ public sealed partial class Shell
         var filters = new WrapPanel { ItemSpacing = 18, LineSpacing = 4 };
         CheckBox Include(string name)
         {
-            var box = new CheckBox { Content = $"Include {name}", Name = $"Include{char.ToUpperInvariant(name[0])}{name[1..]}", IsChecked = true };
+            var box = new CheckBox { Content = L($"Include {name}"), Name = $"Include{char.ToUpperInvariant(name[0])}{name[1..]}", IsChecked = true };
             filters.Children.Add(box);
             return box;
         }
@@ -105,7 +105,7 @@ public sealed partial class Shell
             row.Padding = new(12, 9);
             var flags = Stack(2);
             if (release.Vulnerable) flags.Children.Add(Label($"Vulnerable · {release.Advisories[0].Level}", 13, "Fail"));
-            if (release.Deprecated) flags.Children.Add(Label("Deprecated", 13, "Busy"));
+            if (release.Deprecated) flags.Children.Add(Label(L("Deprecated"), 13, "Busy"));
             if (release.Prerelease || flags.Children.Count == 0) flags.Children.Add(Label(release.Prerelease ? "Prerelease" : "Stable", 13, "Muted"));
             var number = Stack(2, Label(release.Version, 15, "Link"));
             number.VerticalAlignment = flags.VerticalAlignment = VerticalAlignment.Center;

@@ -14,7 +14,7 @@ internal sealed unsafe class MpvPlayer : IDisposable
     const int BlockForTargetTime = 12;
     const ulong RenderUpdateFrame = 1;
 
-    static readonly Lazy<nint> Windows = new(VideoRuntime.Load);
+    static readonly Lazy<nint> Windows = new(VideoRuntime.Load, LazyThreadSafetyMode.PublicationOnly);
     static MpvPlayer()
     {
         NativeLibrary.SetDllImportResolver(typeof(MpvPlayer).Assembly, (name, _, _) =>
@@ -214,7 +214,7 @@ internal sealed unsafe class MpvPlayer : IDisposable
 
     public void Dispose()
     {
-        Volatile.Write(ref disposed, 1);
+        if (Interlocked.Exchange(ref disposed, 1) != 0) return;
         remote?.Stop();
         audio?.Stop();
         if (context != 0)

@@ -1,5 +1,5 @@
 #requires -Version 7.4
-param([switch]$Jit, [Parameter(Mandatory)][string]$Version, [string]$Rid = [System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier)
+param([switch]$Jit, [string]$UpdateFeed = "", [Parameter(Mandatory)][string]$Version, [string]$Rid = [System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 Push-Location (Split-Path $PSScriptRoot)
@@ -11,8 +11,8 @@ try {
     $output = "artifacts/$Rid"
     $folder = "$output/app-$Version-" + $(if ($Jit) { "jit" } else { "native" })
     if ($IsWindows) { $env:Path = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer;$env:Path" }
-    dotnet publish src -c Release -r $Rid --self-contained "-p:PublishAot=$(!$Jit)" -p:WithAutomation=false -p:DebugType=none "-p:Version=$Version" -o $folder
+    dotnet publish src -c Release -r $Rid --self-contained "-p:PublishAot=$(!$Jit)" -p:WithAutomation=false -p:DebugType=none "-p:Version=$Version" "-p:UpdateFeed=$UpdateFeed" -o $folder
     dotnet tool restore
     $icon = if ($IsWindows) { "src/Assets/NuGetDesktop.ico" } elseif ($IsMacOS) { "src/Assets/NuGetDesktop.icns" } else { "src/Assets/NuGetDesktop.png" }
-    dotnet vpk pack --packId NuGetDesktop --packTitle 'NuGet Desktop' --packAuthors 'Nicolás Cossío' --packVersion $Version --runtime $Rid --packDir $folder --mainExe $(if ($IsWindows) { 'NuGetDesktop.exe' } else { 'NuGetDesktop' }) --icon $icon --outputDir "$output/packages"
+    dotnet vpk pack --packId NuGetDesktop --packTitle 'NuGet Desktop' --packAuthors 'Nicolás Cossío' --packVersion $Version --runtime $Rid --packDir $folder --mainExe $(if ($IsWindows) { 'NuGetDesktop.exe' } else { 'NuGetDesktop' }) --icon $icon --outputDir "$output/packages-$Version"
 } finally { Pop-Location }

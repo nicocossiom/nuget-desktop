@@ -16,6 +16,10 @@ public sealed partial class App : Application
             return;
         }
 #endif
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            if (e.ExceptionObject is Exception error) Diagnostics.Write(error);
+        };
         VelopackApp.Build().Run();
         AppBuilder.Configure<App>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
     }
@@ -54,7 +58,7 @@ public sealed partial class App : Application
                 {
                     if (state.Theme == Themes.System && desktop.MainWindow is Shell shell) shell.ApplyAppearance();
                 };
-            desktop.MainWindow = new Shell(state, warning);
+            desktop.MainWindow = new Shell(state, warning, desktop.Args ?? []);
 #if STARTUP_PROBE
             if (desktop.Args is ["--startup-probe", _] && profile != null)
                 StartupProbe.Run((Shell)desktop.MainWindow, profile);

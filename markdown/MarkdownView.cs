@@ -19,6 +19,18 @@ namespace NuGetDesktop.Markdown;
 /// <summary>A native Markdown document. Relative images use the archive reader. Public HTTPS images load on attachment.</summary>
 public sealed partial class MarkdownView : ContentControl
 {
+    public static InlineCollection? HighlightFile(string path, string text, Color background)
+    {
+        var extension = System.IO.Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
+        var language = extension switch
+        {
+            "nuspec" or "psmdcp" or "rels" or "props" or "targets" or "config" or "csproj" or "fsproj" or "vbproj" or "axaml" or "xaml" => "xml",
+            "dll" or "exe" or "pdb" or "p7s" => null,
+            _ => extension
+        };
+        var dark = background.R * 299 + background.G * 587 + background.B * 114 < 128000;
+        return CodeHighlight.TryCreateInlines(text, language, dark ? ThemeName.DarkPlus : ThemeName.LightPlus);
+    }
     [GeneratedRegex("""<(?:video|source)\b[^>]*?\ssrc\s*=\s*["']([^"']+)["']""", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking)]
     private static partial Regex VideoSrcRegex();
 

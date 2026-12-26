@@ -2,29 +2,33 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
 
 namespace NuGetDesktop;
 
 public sealed partial class Shell
 {
+    const string PlugIcon = "M6,2 V7 M14,2 V7 M3,7 H17 M5,7 V11 A5,5 0 0 0 15,11 V7 M10,16 V19";
     void SettingsPage() => OpenSettings("Appearance");
 
     void OpenSettings(string selected)
     {
+        RememberSettings(selected);
         Start("Settings");
-        var search = new TextBox { Name = "SearchSettings", PlaceholderText = "Search settings", Width = 205 };
+        var search = new TextBox { Name = "SearchSettings", PlaceholderText = L("Search settings"), Width = 205 };
         var tabs = new WrapPanel { Name = "SettingsSections" };
         var body = Stack(16);
         page.Children.Clear();
-        Add(Columns("*,Auto", Label("Settings", 26), search), tabs, body);
+        Add(Columns("*,Auto", PageHeading("Settings"), search), tabs, body);
 
         var sections = new (string Id, string Title, string Keywords, Func<Control> View)[]
         {
             ("Appearance", "Appearance", "theme system dark light colors accent logo selection", AppearanceSettings),
             ("Sources", "Package sources", "remote local feeds group registry folder cache disk storage", SourceSettings),
-            ("Integrations","Integrations","gitlab sign in projects groups repositories token OAuth permissions",GitLabSettings),
+            ("Integrations","Integrations","github gitlab sign in projects groups repositories token OAuth permissions",GitLabSettings),
             ("Shortcuts", "Keyboard shortcuts", "commands keys palette", ShortcutSettings),
             ("About", "About", "version credits attribution icon logo license licence", AboutSettings)
         };
@@ -32,7 +36,7 @@ public sealed partial class Shell
         void Filter()
         {
             var query = search.Text?.Trim() ?? "";
-            var matches = sections.Where(s => (s.Title + " " + s.Keywords).Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+            var matches = sections.Where(s => (L(s.Title) + " " + s.Title + " " + s.Keywords).Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
             tabs.Children.Clear();
             body.Children.Clear();
             if (matches.Count == 0) { body.Children.Add(Label("No matching settings.", 14, "Muted")); return; }
@@ -43,21 +47,21 @@ public sealed partial class Shell
                 {
                     Name = "Settings" + section.Id,
                     GroupName = "settings",
-                    Content = Row(Glyph(section.Id switch
+                    Content = Row(section.Id == "Sources" ? NuGetMark("Muted", 20) : Glyph(section.Id switch
                     {
-                        "Sources" => Globe,
                         "About" => "M10,1 A9,9 0 1 1 9.99,1 M10,9 V15 M10,5 V6",
-                        "Integrations" => "M6,2 V7 M14,2 V7 M3,7 H17 M5,7 V11 A5,5 0 0 0 15,11 V7 M10,16 V19",
+                        "Integrations" => PlugIcon,
                         "Shortcuts" => "M1,4 H19 V16 H1 Z M5,12 H15 M4,8 H6 M9,8 H11 M14,8 H16",
                         _ => "M10,2 A8,8 0 1 1 9.99,2 M10,2 V18 M10,6 H16 M10,10 H18 M10,14 H16"
-                    }), new TextBlock { Text = section.Title }),
+                    }, size: 20), new TextBlock { Text = L(section.Title), VerticalAlignment = VerticalAlignment.Center }),
                     Classes = { "tab" }
                 };
-                AutomationProperties.SetName(tab, section.Title);
+                AutomationProperties.SetName(tab, L(section.Title));
                 tab.IsCheckedChanged += (_, _) =>
                 {
                     if (tab.IsChecked != true) return;
                     selected = section.Id;
+                    RememberSettings(selected, true);
                     body.Children.Clear();
                     body.Children.Add(section.View());
                 };
@@ -88,7 +92,10 @@ public sealed partial class Shell
             NavigateUri = new Uri("https://creativecommons.org/licenses/by/2.0/")
         };
         return Stack(18, Row(icon, product),
-            Card(Stack(10, Label("App icon", 17),
+            Label("Browse NuGet feeds, compare versions and dependencies, inspect package files, and publish packages and symbols to your registries."),
+            SystemSettings(),
+            Label(L("Attributions"), 18),
+            Card(Stack(10, Label(L("App icon"), 16),
                 Label("Adapted from the NuGet logo by the NuGet team. The white symbol was incorporated into a blue folder."),
                 Row(source, license))),
             Label("NuGet Desktop is an independent project. Neither Microsoft nor the NuGet team is affiliated with or endorses it.", 13, "Muted"));
@@ -122,7 +129,7 @@ public sealed partial class Shell
             grid.Children.Add(choice);
         }
         accents.Content = AccentSettings(grid);
-        return Stack(16, Card(Stack(12, Label("Theme", 17), grid)), accents);
+        return Stack(16, LanguagePicker(), Card(Stack(12, Label(L("Theme"), 17), grid)), accents);
     }
 
     // The theme preview, with NuGet Desktop's search field and two package rows.
@@ -163,8 +170,8 @@ public sealed partial class Shell
     {
         var panel = Stack(16);
         var images = Switch("LoadRemoteImages", state.LoadRemoteImages, value => state.LoadRemoteImages = value);
-        panel.Children.Add(Card(Columns("*,Auto", Stack(4, Label("Remote README images", 17),
-            Label("Load images from public HTTPS sites. These sites can see your IP address.", 13, "Muted")), images)));
+        panel.Children.Add(Card(Columns("*,Auto", Stack(4, Label(L("Remote package icons and README images"), 17),
+            Label(L("Load images from public HTTPS sites. These sites can see your IP address."), 13, "Muted")), images)));
         var cacheMessage = Label("Keep nuget.org packages for seven days and show recent results while refreshing. Up to 256 MiB.", 13, "Muted");
         async Task ClearCache()
         {
@@ -184,16 +191,17 @@ public sealed partial class Shell
             state.DiskCache = otherFeeds.IsEnabled = value;
             if (!value) _ = ClearCache(); else ResetReads();
         });
-        panel.Children.Add(Card(Stack(12, Columns("*,Auto", Stack(4, Label("Package cache", 17), cacheMessage), cacheToggle),
-            Columns("*,Auto", Stack(4, Label("Cache other remote packages", 15),
+        panel.Children.Add(Card(Stack(12, Columns("*,Auto", Stack(4, Label(L("Package cache"), 17), cacheMessage), cacheToggle),
+            Columns("*,Auto", Stack(4, Label(L("Cache other remote packages"), 15),
                 Label("Store opened packages, including private ones, unencrypted on this device for reuse for one hour. Feed access is checked first.", 13, "Muted")), otherFeeds),
-            Button("Clear cache", async () => await ClearCache()))));
+            ActionButton("Clear cache", "M3,5 H17 M7,5 V2 H13 V5 M5,5 L6,18 H14 L15,5 M8,8 V15 M12,8 V15", async () => await ClearCache()))));
         var group = Switch("GroupSources", state.GroupSources, value => state.GroupSources = value);
-        panel.Children.Add(Card(Columns("*,Auto", Stack(4, Label("Group sources", 17),
-            Label("Separate local folders and remote feeds in the sidebar.", 13, "Muted")), group)));
+        panel.Children.Add(Card(Columns("*,Auto", Stack(4, Label(L("Group sources"), 17),
+            Label(L("Separate local folders and remote feeds in the sidebar."), 13, "Muted")), group)));
         var list = Stack(0);
-        list.Children.Add(Columns("*,Auto", Label("Package sources", 17),
+        list.Children.Add(Columns("*,Auto", Label(L("Package sources"), 17),
             ActionButton("Add source", "M2,10 H18 M10,2 V18", () => Edit(null), true)));
+        list.Children.Add(Row(Button("Import sources…", () => Transfer(false)), Button("Export sources…", () => Transfer(true))));
         foreach (var feed in state.Sources.ToArray())
         {
             var current = feed;
@@ -214,12 +222,108 @@ public sealed partial class Shell
                 details.Children.Add(manage);
             }
             details.Margin = new(0, 0, 14, 0);
-            var actions = Row(ActionButton("Test", Connection, () => Test(current)), ActionButton("Edit", Pencil, () => Edit(current)), toggle);
+            var edit = ActionButton("Edit", Pencil, () => Edit(current));
+            AutomationProperties.SetName(edit, "Edit " + feed.Name);
+            var actions = Row(edit, toggle);
+            if (feed.Local)
+            {
+                var error = Label("", 13, "Fail");
+                error.Name = "FolderError";
+                error.IsVisible = false;
+                details.Children.Add(error);
+                var open = ActionButton("Open folder", Folder, null);
+                ToolTip.SetTip(open, feed.Address);
+                open.Click += async (_, _) =>
+                {
+                    open.IsEnabled = false;
+                    error.IsVisible = false;
+                    try
+                    {
+                        using var folder = await StorageProvider.TryGetFolderFromPathAsync(feed.Address);
+                        if (folder != null && await Launcher.LaunchFileAsync(folder)) return;
+                        error.Text = folder == null ? "Folder unavailable. Check the path and permissions." : "Could not open the file manager.";
+                    }
+                    catch { error.Text = "Could not open this folder. Check the path and permissions."; }
+                    finally { open.IsEnabled = true; }
+                    error.IsVisible = true;
+                };
+                actions.Children.Insert(0, open);
+            }
+            else actions.Children.Insert(0, SourceTest(feed, () => current));
             actions.VerticalAlignment = VerticalAlignment.Center;
-            list.Children.Add(SettingRow(Columns("30,*,Auto", FeedIcon(feed), details, actions)));
+            var row = SettingRow(Columns("30,*,Auto", FeedIcon(feed), details, actions));
+            row.Background = Brushes.Transparent;
+            // Keep the button in the tab order and reserve its space so other actions stay put.
+            void RevealEdit()
+            {
+                edit.IsHitTestVisible = row.IsPointerOver || row.IsKeyboardFocusWithin;
+                edit.Opacity = edit.IsHitTestVisible ? 1 : 0;
+            }
+            row.PropertyChanged += (_, e) =>
+            {
+                if (e.Property == IsPointerOverProperty || e.Property == IsKeyboardFocusWithinProperty) RevealEdit();
+            };
+            details.PointerPressed += (_, e) =>
+            {
+                if (e.Pointer.Type == PointerType.Touch) edit.Focus();
+            };
+            RevealEdit();
+            list.Children.Add(row);
         }
         panel.Children.Add(Card(list));
         return panel;
+    }
+
+    Control SourceTest(Feed feed, Func<Feed> source)
+    {
+        var result = Label("", 13);
+        result.Name = "SourceTestResult";
+        result.IsVisible = false;
+        result.VerticalAlignment = VerticalAlignment.Center;
+        var test = ActionButton("Test", Connection, null);
+        CancellationTokenSource? pending = null;
+        void ShowResult(string text, string color, string? detail = null)
+        {
+            result.Text = text;
+            result.Foreground = Brush(color);
+            result.IsVisible = true;
+            ToolTip.SetTip(result, detail);
+            AutomationProperties.SetName(result, $"{feed.Name} · {detail ?? text}");
+        }
+        test.DetachedFromVisualTree += (_, _) => pending?.Cancel();
+        test.Click += async (_, _) =>
+        {
+            if (!test.IsEnabled) return;
+            pending?.Cancel();
+            using var lifetime = pending = new CancellationTokenSource();
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(30));
+            test.IsEnabled = false;
+            ShowResult("Testing…", "Busy");
+            try
+            {
+                await ProbeSource(source(), null, timeout.Token);
+                if (lifetime.IsCancellationRequested) return;
+                SetHealth(feed,true);
+                ShowResult("Connected", "Pass");
+                test.IsEnabled = true;
+                await Task.Delay(TimeSpan.FromSeconds(5), lifetime.Token);
+                result.IsVisible = false;
+            }
+            catch (Exception) when (lifetime.IsCancellationRequested) { }
+            catch (Exception ex)
+            {
+                SetHealth(feed,false);
+                var denied = AuthenticationError(ex);
+                ShowResult(denied != null ? "Access denied" : timeout.IsCancellationRequested ? "Timed out" : "Failed",
+                    "Fail", timeout.IsCancellationRequested ? "No response within 30 seconds." : denied ?? Error(ex));
+            }
+            finally
+            {
+                if (pending == lifetime) { pending = null; test.IsEnabled = true; }
+            }
+        };
+        return Row(result, test);
     }
 
     ToggleSwitch Switch(string name, bool enabled, Action<bool> update)
@@ -246,25 +350,88 @@ public sealed partial class Shell
         Child = child
     };
 
-    static Control ShortcutSettings()
+    static readonly (string Id, string Title, KeyGesture Default)[] bindings =
+    [
+        ("Palette", "Search packages and commands", new(Key.K, Primary)),
+        ("Find", "Focus package search", new(Key.F, Primary)),
+        ("Back", "Go back", new(Key.Left, KeyModifiers.Alt)),
+        ("Commands", "Show commands only", new(Key.P, Primary | KeyModifiers.Shift)),
+        ("Previous", "Previous result", new(Key.Up)),
+        ("Next", "Next result", new(Key.Down)),
+        ("Accept", "Select result", new(Key.Enter)),
+        ("Dismiss", "Clear search or close the palette", new(Key.Escape)),
+        ("Cancel", "Cancel the current operation", new(Key.Escape))
+    ];
+    readonly Dictionary<string, KeyGesture> gestures = bindings.ToDictionary(b => b.Id, b => b.Default);
+    Action<KeyEventArgs>? recording;
+    TextBlock shortcutHint = null!;
+    string ShortcutText(string id) => gestures[id].ToString().Replace("Meta", "⌘").Replace("Control", "Ctrl")
+        .Replace("Return", "Enter").Replace("Escape", "Esc");
+    void LoadShortcuts()
     {
-        var rows = Stack(0, Label("Keyboard shortcuts", 17));
-        foreach (var (keys, action) in new[] { (OperatingSystem.IsMacOS() ? "⌘ K" : "Ctrl K", "Search packages and commands"),
-            (OperatingSystem.IsMacOS() ? "⌘ F" : "Ctrl F", "Focus package search"), (">", "Filter commands"), ("↑ ↓", "Navigate results"), ("Enter", "Select result"),
-            ("Esc", "Clear search or dismiss the palette"), ("Esc", "Cancel the current operation") })
+        foreach (var b in bindings)
         {
-            var caps = Row();
-            foreach (var key in keys.Split(' '))
-                caps.Children.Add(new Border
+            gestures[b.Id] = b.Default;
+            if (state.Shortcuts.TryGetValue(b.Id, out var saved))
+                try { gestures[b.Id] = KeyGesture.Parse(saved); }
+                catch (Exception) { state.Shortcuts.Remove(b.Id); }
+        }
+    }
+
+    Control ShortcutSettings()
+    {
+        var reset = Button("Restore defaults", null);
+        var rows = Stack(0, Columns("*,Auto", Label(L("Keyboard shortcuts"), 17), reset));
+        var help = Label("Choose a shortcut and press the new keys. Press Esc to cancel.", 13, "Muted");
+        rows.Children.Add(help);
+        var editors = new Dictionary<string, Button>();
+        void Refresh()
+        {
+            foreach (var (id, editor) in editors) editor.Content = ShortcutText(id);
+            shortcutHint.Text = ShortcutText("Palette");
+            Save();
+        }
+        reset.Click += (_, _) => { state.Shortcuts.Clear(); LoadShortcuts(); Refresh(); };
+        foreach (var b in bindings)
+        {
+            var editor = Button(ShortcutText(b.Id), null);
+            editor.Name = "Shortcut" + b.Id;
+            editors.Add(b.Id, editor);
+            editor.MinWidth = 100;
+            AutomationProperties.SetName(editor, b.Title);
+            void Stop()
+            {
+                recording = null;
+                editor.Content = ShortcutText(b.Id);
+                help.Text = "Choose a shortcut and press the new keys. Press Esc to cancel.";
+            }
+            editor.LostFocus += (_, _) => Stop();
+            editor.DetachedFromVisualTree += (_, _) => Stop();
+            editor.Click += (_, _) =>
+            {
+                editor.Focus();
+                editor.Content = "Press keys…";
+                recording = e =>
                 {
-                    Background = Brush("Raised"),
-                    BorderBrush = Brush("Line"),
-                    BorderThickness = new(1),
-                    CornerRadius = new(4),
-                    Padding = new(8, 3),
-                    Child = Label(key, 13)
-                });
-            rows.Children.Add(SettingRow(Columns("*,Auto", Label(action), caps)));
+                    if (e.Key == Key.Escape && e.KeyModifiers == KeyModifiers.None) { Stop(); return; }
+                    if (e.Key is Key.None or Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt
+                        or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return;
+                    if ((e.KeyModifiers & (KeyModifiers.Meta | KeyModifiers.Control | KeyModifiers.Alt)) == 0 &&
+                        e.Key is not (>= Key.F1 and <= Key.F24) &&
+                        !(b.Id is "Previous" or "Next" or "Accept" && e.Key is Key.Up or Key.Down or Key.Enter))
+                    {
+                        help.Text = "Use Ctrl, Command or Alt with a key, or choose a function key.";
+                        return;
+                    }
+                    var conflict = bindings.FirstOrDefault(other => other.Id != b.Id && gestures[other.Id].Matches(e));
+                    if (conflict.Id != null) { help.Text = $"Already assigned to {conflict.Title}."; return; }
+                    gestures[b.Id] = new KeyGesture(e.Key, e.KeyModifiers);
+                    state.Shortcuts[b.Id] = gestures[b.Id].ToString();
+                    Stop();
+                    Refresh();
+                };
+            };
+            rows.Children.Add(SettingRow(Columns("*,Auto", Label(b.Title), editor)));
         }
         return Card(rows);
     }
@@ -276,13 +443,14 @@ public sealed partial class Shell
         var address = new TextBox { Name = "SourceAddress", Text = old?.Address, PlaceholderText = "HTTPS v2 feed, v3 index or absolute folder path" };
         var user = new TextBox { Name = "FeedUser", PlaceholderText = "Username" };
         var password = new TextBox { Name = "FeedSecret", PasswordChar = '•' };
-        var remember = new CheckBox { Name = "RememberFeed", Content = "Remember in " + CredentialVault.Name };
+        var remember = new CheckBox { Name = "RememberFeed", Content = L("Remember in ") + CredentialVault.Name };
         var hint = Label("", 13, "Muted");
         var fields = Stack(8);
         var change = Button("Manage access", null);
         change.Name = "ManageAccess";
         var auth = Card(Stack(10, Columns("*,Auto", Label("Authentication", 17), change), hint, fields));
         string Url() => address.Text?.Trim() ?? "";
+        string? githubUser = null;
         FeedAuth selection = FeedAuth.Automatic;
         bool replacing = false;
         bool forget = false;
@@ -290,7 +458,7 @@ public sealed partial class Shell
         {
             fields.Children.Clear();
             password.Text = "";
-            var current = new Feed("", Url()) { Authentication = selection };
+            var current = new Feed("", Url()) { Authentication = selection, GitHubUser = githubUser };
             var server = GitLabRegistry.Server(current);
             var account = server == null ? null : accounts.GetValueOrDefault(server);
             hint.Text = forget ? "Saved login will be removed when you save. " + AuthSource(current) : AuthSource(current);
@@ -308,7 +476,7 @@ public sealed partial class Shell
             }
             if (server != null && account == null)
             {
-                fields.Children.Add(ActionButton("Connect GitLab", Globe, () =>
+                fields.Children.Add(ActionButton(L("Connect GitLab"), PlugIcon, () =>
                 {
                     fields.Children.Clear();
                     fields.Children.Add(GitLabSettings(server, () => { Select(FeedAuth.GitLab); }));
@@ -328,6 +496,12 @@ public sealed partial class Shell
             if (selection is FeedAuth.Basic or FeedAuth.Token)
                 options.Children.Add(Button("Forget credentials", () => Select(FeedAuth.Automatic)));
             else if (selection != FeedAuth.Automatic) options.Children.Add(Button("Use automatic access", () => Select(FeedAuth.Automatic)));
+            if (GitHubPackages.Owner(current.Address) != null)
+            {
+                foreach (var userName in github.Keys)
+                    options.Children.Add(Button("Use GitHub @" + userName, () => { githubUser = userName; Select(FeedAuth.GitHub); }));
+                options.Children.Add(Button("Manage GitHub accounts", () => OpenSettings("Integrations")));
+            }
             if (account != null && selection != FeedAuth.GitLab)
                 options.Children.Add(Button("Use GitLab @" + account.User, () => Select(FeedAuth.GitLab)));
             if (state.CredentialsFor(current) != null && selection != FeedAuth.Config)
@@ -338,11 +512,13 @@ public sealed partial class Shell
             fields.Children.Add(Label("Automatic access uses a connected GitLab account, then matching NuGet.Config credentials, then anonymous access. Changes apply when you save. Publishing keys are separate.", 12, "Muted"));
         }
         change.Click += (_, _) => { manage = !manage; Render(); };
+        var testConnection = ActionButton("Test connection", Connection, () => Apply(false));
         void UpdateFields()
         {
             var url = Url();
-            auth.IsVisible = !Path.IsPathFullyQualified(url);
+            testConnection.IsVisible = auth.IsVisible = !Path.IsPathFullyQualified(url);
             replacing = forget = false;
+            githubUser = old?.Address == url ? old.GitHubUser : null;
             selection = old?.Address == url ? old.Authentication : FeedAuth.Automatic;
             Render();
         }
@@ -356,7 +532,7 @@ public sealed partial class Shell
                 if (state.Sources.Any(s => s != old && (s.Address == feed.Address || s.Name.Equals(feed.Name, StringComparison.OrdinalIgnoreCase))))
                     throw new ArgumentException("Choose a unique source name and address.");
                 var mode = feed.Local ? FeedAuth.Automatic : replacing ? FeedAuth.Basic : selection;
-                feed = feed with { Authentication = mode };
+                feed = feed with { Authentication = mode, GitHubUser = mode == FeedAuth.GitHub ? githubUser : null };
                 SessionLogin? login = null;
                 if (mode is FeedAuth.Basic or FeedAuth.Token)
                 {
@@ -406,7 +582,7 @@ public sealed partial class Shell
         var actions = Row(Button("Cancel", () => OpenSettings("Sources")),
             ActionButton("Save source", CheckMark, () => Apply(true), true));
         Add(Card(Stack(8, Label("Source name", 14), name, Label("Service index or local folder", 14), address)),
-            auth, Columns("*,Auto", ActionButton("Test connection", Connection, () => Apply(false)), actions));
+            auth, Columns("*,Auto", testConnection, actions));
         name.Focus();
     }
 }

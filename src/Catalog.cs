@@ -269,24 +269,53 @@ public sealed class Catalog(Feed feed, SessionLogin? login = null, PackageSource
         throw new InvalidDataException("Unsupported package redirect.");
     }
 
-    internal async Task<bool> Exists(PackageIdentity identity, CancellationToken token)
+    public sealed record VersionReview(NuGetVersion? Latest, bool Older, bool Unknown = false)
+    {
+        public string Description => Unknown ? "Could not verify the latest version." :
+            Latest == null ? "New package" :
+            Older ? $"Older than the latest version ({Latest.ToNormalizedString()})" :
+            $"Upgrade from {Latest.ToNormalizedString()}";
+        public static VersionReview Compare(NuGetVersion candidate, IEnumerable<NuGetVersion> published)
+        {
+            var latest = published.MaxBy(v => v, VersionComparer.VersionRelease);
+            return new(latest, latest != null && VersionComparer.VersionRelease.Compare(candidate, latest) < 0);
+        }
+    }
+
+    internal async Task<bool> Exists(PackageIdentity identity, CancellationToken token, Action<VersionReview>? review = null)
     {
         var root = await FlatRoot(token);
         if (root == null)
         {
             using var cache = new SourceCacheContext { NoCache = true };
             var files = await Resource<FindPackageByIdResource>(token);
-            return await files.DoesPackageExistAsync(identity.Id, identity.Version, cache, Log, token);
+            if (await files.DoesPackageExistAsync(identity.Id, identity.Version, cache, Log, token)) return true;
+            if (review == null) return false;
+            VersionReview comparison;
+            try
+            {
+                var versions = (await files.GetAllVersionsAsync(identity.Id, cache, Log, token)).ToList();
+                if (versions.Any(v => VersionComparer.VersionRelease.Equals(v, identity.Version))) return true;
+                comparison = VersionReview.Compare(identity.Version, versions);
+            }
+            catch (Exception) when (!token.IsCancellationRequested) { comparison = new(null, false, true); }
+            review(comparison);
+            return false;
         }
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         using var response = await FlatGet(FlatUrl(root, identity.Id, "index.json"), timeout.Token);
-        if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return false;
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            review?.Invoke(new(null, false));
+            return false;
+        }
         response.EnsureSuccessStatusCode();
         await response.Content.LoadIntoBufferAsync(4 * 1024 * 1024, timeout.Token);
         using var json = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(timeout.Token));
-        foreach (var item in json.RootElement.GetProperty("versions").EnumerateArray())
-            if (NuGetVersion.Parse(item.GetString()!).Equals(identity.Version)) return true;
+        var published = json.RootElement.GetProperty("versions").EnumerateArray().Select(i => NuGetVersion.Parse(i.GetString()!)).ToList();
+        if (published.Any(v => VersionComparer.VersionRelease.Equals(v, identity.Version))) return true;
+        review?.Invoke(VersionReview.Compare(identity.Version, published));
         return false;
     }
 
@@ -337,8 +366,30 @@ public sealed class Catalog(Feed feed, SessionLogin? login = null, PackageSource
             source.AbsoluteUri.TrimEnd('/') + "/";
     }
 
-    public async Task<string> CheckDestination(Archive package, CancellationToken token)
+    internal async Task ChangeListing(string id, NuGetVersion version, bool relist, string key, CancellationToken token)
     {
+        if (feed.Local || !feed.Enabled || feed.GitLabGroup || !NuGet.Packaging.PackageIdValidator.IsValidPackageId(id))
+            throw new InvalidOperationException("Choose a remote project or package feed and a valid package ID.");
+        var index = await Resource<ServiceIndexResourceV3>(token);
+        var endpoint = index.GetServiceEntryUri("PackagePublish/2.0.0");
+        var source = new Uri(feed.Address);
+        if (endpoint == null || endpoint.Scheme != "https" || endpoint.UserInfo + endpoint.Query + endpoint.Fragment != "" ||
+            (endpoint.Authority != source.Authority && !(PackageDisk.Public(feed) && endpoint.Authority == "www.nuget.org")))
+            throw new NotSupportedException("No trusted v3 publishing endpoint for this feed.");
+        var url = endpoint.AbsoluteUri.TrimEnd('/') + "/" + Uri.EscapeDataString(id) + "/" + Uri.EscapeDataString(version.ToNormalizedString());
+        using var request = new HttpRequestMessage(relist ? HttpMethod.Post : HttpMethod.Delete, url);
+        if (endpoint.Authority == source.Authority && (login != null || configured != null))
+            request.Headers.Authorization = new AuthenticationHeaderValue("Basic",
+                Convert.ToBase64String(Encoding.UTF8.GetBytes($"{login?.User ?? configured!.Username}:{login?.Password ?? configured!.Password}")));
+        if (!string.IsNullOrWhiteSpace(key)) request.Headers.Add("X-NuGet-ApiKey", key);
+        using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        using var response = await client.SendAsync(request, token);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task<string> CheckDestination(Archive package, CancellationToken token, Action<VersionReview>? review = null)
+    {
+        GitHubPackages.ValidateRepository(feed.Address, package.Manifest.GetRepositoryMetadata()?.Url);
         if (package.Symbols)
         {
             if (!feed.Enabled) throw new InvalidOperationException("Enable this source first.");
@@ -361,7 +412,7 @@ public sealed class Catalog(Feed feed, SessionLogin? login = null, PackageSource
         if (feed.Local && !Directory.Exists(feed.Address)) throw new DirectoryNotFoundException();
         if (feed.GitLabGroup)
             throw new InvalidOperationException("Use a project feed for publishing to GitLab.");
-        if (await Exists(package.Identity, token))
+        if (await Exists(package.Identity, token, review))
             throw new InvalidOperationException("This version already exists. Choose a new version.");
         if (feed.Local) return Path.Combine(feed.Address, package.FileName);
         if (await repository.GetFeedType(token) == FeedType.HttpV2)
@@ -373,9 +424,13 @@ public sealed class Catalog(Feed feed, SessionLogin? login = null, PackageSource
         return PublishUrl(uri);
     }
 
-    public async Task Publish(Archive package, string reviewedDestination, string key, CancellationToken token)
+    public async Task Publish(Archive package, string reviewedDestination, string key, CancellationToken token, VersionReview? reviewed = null)
     {
-        var destination = await CheckDestination(package, token);
+        var destination = await CheckDestination(package, token, reviewed == null ? null : current =>
+        {
+            if (current != reviewed && (current.Older || current.Unknown))
+                throw new InvalidOperationException("The latest version changed. Review the destination again.");
+        });
         if (destination != reviewedDestination) throw new InvalidOperationException("Destination changed. Review again.");
         if (feed.Local)
         {
@@ -389,7 +444,7 @@ public sealed class Catalog(Feed feed, SessionLogin? login = null, PackageSource
             return;
         }
 
-        using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
+        using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromMinutes(5) };
         await Upload(client, package, destination, key, token);
     }
 
@@ -400,6 +455,14 @@ public sealed class Catalog(Feed feed, SessionLogin? login = null, PackageSource
         if ((login != null || configured != null) && source.Scheme == request.RequestUri!.Scheme && source.Authority == request.RequestUri.Authority)
             request.Headers.Authorization = new AuthenticationHeaderValue("Basic",
                 Convert.ToBase64String(Encoding.UTF8.GetBytes($"{login?.User ?? configured!.Username}:{login?.Password ?? configured!.Password}")));
+        if (feed.Authentication == FeedAuth.GitHub)
+        {
+            if (login == null || GitHubPackages.Owner(feed.Address) is not { } owner || request.RequestUri!.Scheme != "https" ||
+                request.RequestUri.Authority != "nuget.pkg.github.com" ||
+                !request.RequestUri.AbsolutePath.TrimEnd('/').Equals($"/{owner}", StringComparison.OrdinalIgnoreCase) || request.RequestUri.UserInfo != "")
+                throw new InvalidOperationException("Unexpected GitHub Packages destination.");
+            key = login.Password;
+        }
         if (!string.IsNullOrWhiteSpace(key)) request.Headers.Add("X-NuGet-ApiKey", key);
         using var form = new MultipartFormDataContent();
         var content = new StreamContent(package.Open());

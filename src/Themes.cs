@@ -307,13 +307,17 @@ public static class Themes
         app.Resources["SelectedToolEdge"] = new SolidColorBrush(Color.Parse(palette.Accent), 0.70);
         foreach (var state in new[] { "", "PointerOver", "Pressed", "Disabled" })
         {
-            app.Resources["ButtonBackground" + state] = state switch { "PointerOver" => buttonHover, "Pressed" => buttonPressed, _ => panel };
+            app.Resources["ButtonBackground" + state] = state switch { "PointerOver" => buttonHover, "Pressed" => buttonPressed, "Disabled" => app.Resources["Raised"], _ => panel };
             app.Resources["ButtonBorderBrush" + state] = state switch { "PointerOver" => muted, "Pressed" => ink, "Disabled" => none, _ => edge };
             app.Resources["ButtonForeground" + state] = state == "Disabled" ? muted : ink;
         }
         // Fluent shares the text field brushes with NumericUpDown and its spinner.
         var field = app.Resources[palette.Dark && palette.Id != "black" ? "Raised" : "Panel"];
         app.Resources["Field"] = field;
+        app.Resources["ExpanderContentBackground"] = panel;
+        app.Resources["ExpanderContentBorderBrush"] = line;
+        app.Resources["ExpanderHeaderBackground"] = panel;
+        app.Resources["ExpanderHeaderForeground"] = ink;
         var accent = app.Resources["Accent"];
         foreach (var prefix in new[] { "TextControl", "ComboBox", "CalendarDatePicker" })
         {

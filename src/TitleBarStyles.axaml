@@ -1,10 +1,63 @@
 <Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Style Selector="TabStrip.documents">
+      <Setter Property="ItemsPanel">
+        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate>
+      </Setter>
+      <Setter Property="Template">
+        <ControlTemplate><ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" /></ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="TabStrip.documents TabStripItem">
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="Height" Value="37" />
+      <Setter Property="Width" Value="176" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border CornerRadius="8,8,0,0" Background="{TemplateBinding Background}">
+            <Grid>
+              <ContentPresenter Name="PART_ContentPresenter" Margin="9,0,4,0" VerticalAlignment="Center"
+                                HorizontalContentAlignment="Stretch" Content="{TemplateBinding Content}" />
+              <Border Name="Indicator" Height="2" Margin="12,0" CornerRadius="1" VerticalAlignment="Bottom" />
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="TabStrip.documents TabStripItem:pointerover">
+      <Setter Property="Background" Value="{DynamicResource CaptionHover}" />
+    </Style>
+    <Style Selector="TabStrip.documents TabStripItem:selected">
+      <Setter Property="Background" Value="{DynamicResource Raised}" />
+    </Style>
+    <Style Selector="TabStrip.documents TabStripItem:selected /template/ Border#Indicator">
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="Button.chromeTool">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Height" Value="31" />
+      <Setter Property="Padding" Value="6,0" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.chromeTool:disabled">
+      <Setter Property="Opacity" Value="0.38" />
+    </Style>
+    <Style Selector="Button.chromeTool:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource CaptionHover}" />
+    </Style>
     <Style Selector="Button.titleSearch">
       <Setter Property="Background" Value="{DynamicResource Panel}" />
       <Setter Property="BorderBrush" Value="{DynamicResource PanelEdge}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="8" />
-      <Setter Property="Padding" Value="11,0" />
+      <Setter Property="Padding" Value="9,0,5,0" />
       <Setter Property="MinHeight" Value="0" />
       <Setter Property="Height" Value="30" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />

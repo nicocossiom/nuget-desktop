@@ -24,21 +24,27 @@ public sealed partial class Shell : Window
                 sessions[feed.Address] = login; remembered.Add(feed.Address);
             }
         }
+        foreach (var profile in state.RememberedGitHub.ToArray())
+            if (GitHubPackages.Valid(profile.User) && await Task.Run(() => vault.Load<SessionLogin>("github", profile.User)) is { } savedLogin &&
+                savedLogin.User.Equals(profile.User, StringComparison.OrdinalIgnoreCase))
+                github[profile.User] = (profile, savedLogin);
         foreach (var address in state.RememberedGitLab)
         {
             if (Uri.TryCreate(address, UriKind.Absolute, out var server) && server.Scheme == "https" && await Task.Run(() => vault.Load<SavedGit>("gitlab", server.AbsoluteUri)) is { } saved)
-                accounts[server] = new(saved.User, saved.Session?.Access ?? saved.Token, saved.Session, saved.Client);
+                accounts[server] = new(saved.User, saved.Session?.Access ?? saved.Token, saved.Session, saved.Client) { Plan = saved.Session == null ? saved.Plan : null, Info = saved.Info ?? saved.Plan, LastRotation = saved.LastRotation, Reconnect = saved.Reconnect, RotationWarning = saved.Reconnect ? "Reconnect GitLab to verify your token." : null };
         }
     }
     FeedAuth Effective(Feed feed)
     {
         if (feed.Authentication != FeedAuth.Automatic) return feed.Authentication;
-        if (GitLabRegistry.Server(feed) is { } server && accounts.ContainsKey(server)) return FeedAuth.GitLab;
+        if (GitLabRegistry.Server(feed) is { } server && accounts.TryGetValue(server, out var account))
+            return GitLabRegistry.RegistryAuth(account.Session != null, state.CredentialsFor(feed) != null);
         return state.CredentialsFor(feed) != null ? FeedAuth.Config : FeedAuth.Anonymous;
     }
     string AuthSource(Feed feed)
     {
         var mode = Effective(feed);
+        if (mode == FeedAuth.GitHub) return $"GitHub · @{feed.GitHubUser}" + (github.ContainsKey(feed.GitHubUser ?? "") ? "" : " · Reconnect in Integrations");
         if (mode == FeedAuth.GitLab) return GitLabRegistry.Server(feed) is { } server && accounts.TryGetValue(server, out var account) ?
             $"GitLab · @{account.User} · " + (account.Session == null ? "Access token" : "OAuth") : "GitLab · Sign in required";
         if (mode == FeedAuth.Config) return state.CredentialsFor(feed) is { } config ? $"NuGet.Config · {config.Username}" : "NuGet.Config · Credentials unavailable";
@@ -56,37 +62,59 @@ public sealed partial class Shell : Window
     readonly ProgressBar busy = new() { Height = 3, IsIndeterminate = true, IsVisible = false };
     CancellationTokenSource? active;
     Feed? uploadTarget;
-    Action? nestedBack;
+    Action? nestedBack
+    {
+        get;
+        set { field = value; UpdateArrows(); }
+    }
     string pageTitle = "";
     string section = "All packages";
     readonly Dictionary<string, string> commandIcons = [];
     readonly List<(string Name, Action Run)> commands = [];
     public static KeyModifiers Primary => OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
 
-    public Shell(Preferences preferences, string warning = "")
+    public Shell(Preferences preferences, string warning = "", string[]? files = null)
         : this(preferences, warning, OperatingSystem.IsMacOS() ? Frame.Mac :
-            OperatingSystem.IsWindows() ? Frame.Windows : Frame.Linux)
+            OperatingSystem.IsWindows() ? Frame.Windows : Frame.Linux, files)
     { }
 
-    internal Shell(Preferences preferences, string warning, Frame frame)
+    internal Shell(Preferences preferences, string warning, Frame frame, string[]? files = null)
     {
         Name = "MainWindow";
         status.Name = "Status";
         status.IsVisible = false;
-        status.PropertyChanged += (_, e) => { if (e.Property == TextBlock.TextProperty) status.IsVisible = !string.IsNullOrEmpty(status.Text); };
+        var dismiss = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+        dismiss.Tick += (_, _) => { dismiss.Stop(); status.Text = ""; };
+        status.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != TextBlock.TextProperty) return;
+            dismiss.Stop();
+            status.IsVisible = !string.IsNullOrEmpty(status.Text);
+            if (!status.IsVisible) return;
+            if (!status.Text!.Contains("Esc to cancel") && !status.Text.EndsWith('…')) Notify(status.Text);
+            dismiss.Start();
+        };
         page.Name = "Page";
         sidebar.Name = "Sidebar";
-        state = preferences; vault = new(state.FileName); disk = new(state.FileName);
+        state = preferences; spanish = state.Language == "es"; LoadShortcuts(); vault = new(state.FileName); disk = new(state.FileName);
         _ = Task.Run(disk.Cleanup);
         Title = "NuGet Desktop";
         appIcon = ProductIcon();
         Icon = new WindowIcon(appIcon);
-        Width = 1160;
-        Height = 780;
+        Width = state.WindowWidth;
+        Height = state.WindowHeight;
+        if (state.WindowX is int x && Screens.All.Any(s => s.WorkingArea.Contains(new PixelPoint(x + 80,state.WindowY + 20))))
+            Position = new(x,state.WindowY);
+        Closing += (_, _) =>
+        {
+            if (WindowState != WindowState.Normal) return;
+            state.WindowWidth = Bounds.Width; state.WindowHeight = Bounds.Height;
+            state.WindowX = Position.X; state.WindowY = Position.Y; Save();
+        };
         MinWidth = 900;
         MinHeight = 620;
         this.Bind(BackgroundProperty, new DynamicResourceExtension("Panel"));
-        var root = new Grid { ColumnDefinitions = new("226,*") };
+        var root = new Grid { ColumnDefinitions = new("226,Auto,*") };
         var nav = new Border
         {
             Padding = new(14, 4, 14, 18),
@@ -97,9 +125,10 @@ public sealed partial class Shell : Window
         nav.Bind(Border.BorderBrushProperty, new DynamicResourceExtension("Line"));
         root.Children.Add(nav);
         var main = new Grid { RowDefinitions = new("Auto,*,Auto"), Margin = new(30, 0) };
-        Grid.SetColumn(main, 1);
+        Grid.SetColumn(main, 2);
         root.Children.Add(main);
-        main.Children.Add(busy);
+        ConfigureWorkspace(root);
+        main.Children.Add(Stack(4, busy, tokenNotices));
         scroll.Content = page;
         page.Margin = new(0, 26, 12, 24);
         var browseBody = Columns("Auto,*", rail, scroll);
@@ -110,23 +139,40 @@ public sealed partial class Shell : Window
         main.Children.Add(status);
         feedLayer.PointerPressed += (_, e) => { if (e.Source == feedLayer) { CloseFeeds(); e.Handled = true; } };
         var workspace = new Grid { Children = { root, feedLayer, paletteLayer } };
-        Content = WithTitleBar(workspace, frame);
+        Content = new Grid { Children = { WithTitleBar(workspace, frame), publishLayer } };
         AddHandler(KeyDownEvent, (_, e) =>
         {
+            if (publishLayer.IsVisible)
+            {
+                if (e.Key == Key.Escape) { e.Handled = true; dismissPublish?.Invoke(); }
+                return;
+            }
             if (feedLayer.IsVisible)
             {
                 if (e.Key == Key.Escape) { CloseFeeds(); e.Handled = true; }
                 return;
             }
-            if (e.Key == Key.K && e.KeyModifiers == Primary) { e.Handled = true; Palette(); }
+            if (recording != null) { e.Handled = true; recording(e); return; }
+            if (gestures["Palette"].Matches(e)) { e.Handled = true; Palette(); return; }
+            if (gestures["Commands"].Matches(e)) { e.Handled = true; Palette(true); return; }
             if (paletteLayer.IsVisible) return;
-            if (e.Key == Key.F && e.KeyModifiers == Primary) { e.Handled = true; FocusSearch(); }
-            if (e.Key == Key.Left && e.KeyModifiers == KeyModifiers.Alt && nestedBack != null)
+            if (e.KeyModifiers == Primary && e.Key == Key.T) { e.Handled = true; NewTab(); return; }
+            if (e.KeyModifiers == Primary && e.Key == Key.W && documents.Count > 1) { e.Handled = true; CloseTab(selectedDocument); return; }
+            if (e.Key == Key.Tab && documents.Count > 1 && (e.KeyModifiers & ~KeyModifiers.Shift) == Primary)
+            {
+                selectedDocument = (selectedDocument + (e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1) + documents.Count) % documents.Count;
+                e.Handled = true;
+                Travel(0);
+                return;
+            }
+            if (e.KeyModifiers == KeyModifiers.Alt && e.Key == Key.Right) { e.Handled = true; Travel(1); return; }
+            if (gestures["Find"].Matches(e)) { e.Handled = true; FocusSearch(); }
+            if (gestures["Back"].Matches(e))
             {
                 e.Handled = true;
-                nestedBack();
+                Travel(-1);
             }
-            if (e.Key == Key.Escape) active?.Cancel();
+            if (gestures["Cancel"].Matches(e)) active?.Cancel();
         }, RoutingStrategies.Tunnel);
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = DragDropEffects.Copy);
@@ -137,11 +183,12 @@ public sealed partial class Shell : Window
         Closed += (_, _) =>
         {
             active?.Cancel();
+            dismiss.Stop(); watch.Stop(); lifetime.Cancel();
             appClosed = true; appIcon.Dispose();
         };
-        InitializeSources(warning);
+        InitializeSources(warning, files);
     }
-    async void InitializeSources(string warning)
+    async void InitializeSources(string warning, string[]? files)
     {
         IsEnabled = false;
         try
@@ -152,7 +199,16 @@ public sealed partial class Shell : Window
         catch (Exception) { warning = "Could not restore all saved credentials. Check " + CredentialVault.Name + "."; }
         finally { IsEnabled = true; }
         if (appClosed) return;
-        Browse(null);
+        var paths = files?.Where(p => Path.IsPathFullyQualified(p) && File.Exists(p)).ToArray() ?? [];
+        if (paths.Length == 1 && Path.GetExtension(paths[0]).Equals(".nuspec", StringComparison.OrdinalIgnoreCase))
+            OpenManifest(paths[0]);
+        else if (paths.Length > 0) AddLocalPackages(paths);
+        else Browse(null);
+        if (state.AutoUpdate && files != null) _ = UpdateOnExit();
+        StartRenewals();
+        watch.Tick += (_, _) => CheckFavorites(false);
+        watch.Start();
+        CheckFavorites(false);
         if (warning.Length > 0) status.Text = warning;
     }
 
@@ -184,8 +240,8 @@ public sealed partial class Shell : Window
     }
     static Button Button(string name, Action? action, bool primary = false)
     {
-        var button = new Button { Content = name, CornerRadius = new(8), Padding = new(13, 8) };
-        button.Background = Brush("Raised");
+        var button = new Button { Content = L(name), CornerRadius = new(8), Padding = new(13, 8) };
+        if (!primary) button.Bind(BackgroundProperty, button.GetResourceObservable("Raised"), Avalonia.Data.BindingPriority.Style);
         button.BorderThickness = new(0);
         button.FontWeight = FontWeight.Medium;
         if (primary)
@@ -223,18 +279,19 @@ public sealed partial class Shell : Window
         Navigation();
         page.Children.Clear();
         scroll.Offset = default;
-        Add(Label(title, 26));
+        Add(PageHeading(title));
     }
 
     Control SidebarContent()
     {
+        DockPanel.SetDock(navigationTools, Dock.Top);
         DockPanel.SetDock(footer, Dock.Bottom);
-        return new DockPanel { Children = { footer, new ScrollViewer { Content = sidebar } } };
+        return new DockPanel { Children = { navigationTools, footer, new ScrollViewer { Content = sidebar } } };
     }
 
     void Navigation()
     {
-        sidebar.Children.Clear(); footer.Children.Clear();
+        indicators.Clear(); sidebar.Children.Clear(); footer.Children.Clear();
         commands.Clear(); commandIcons.Clear();
         void Item(string name, string geometry, Action run, string? id = null, Feed? feed = null, StackPanel? group = null)
         {
@@ -248,7 +305,11 @@ public sealed partial class Shell : Window
                 "Inspect packages" => "NavLocalPackages",
                 _ => "Nav" + name
             };
-            Avalonia.Automation.AutomationProperties.SetName(button, name);
+            var caption = feed == null ? L(name) : name;
+            if (feed != null && GitLabRegistry.Server(feed) is { } server &&
+                Effective(feed) == FeedAuth.GitLab && accounts.TryGetValue(server, out var account))
+                caption += $" · @{account.User}";
+            Avalonia.Automation.AutomationProperties.SetName(button, caption);
             var icon = new Avalonia.Controls.Shapes.Path
             {
                 Data = Geometry.Parse(geometry),
@@ -257,25 +318,41 @@ public sealed partial class Shell : Window
                 Width = 20,
                 Height = 20
             };
-            button.Content = Row(feed == null ? icon : FeedIcon(feed), new TextBlock { Text = name, MaxWidth = 137, TextTrimming = TextTrimming.CharacterEllipsis });
+            var row = Columns("Auto,*,Auto", feed == null ? icon : FeedIcon(feed),
+                new TextBlock { Text = caption, Margin = new(9, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+            button.Content = row;
+            button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             button.HorizontalAlignment = HorizontalAlignment.Stretch;
             button.Background = selected ? Brush("AccentSoft") : Brushes.Transparent;
             button.BorderThickness = new(0);
             button.FontWeight = selected ? FontWeight.SemiBold : FontWeight.Normal;
-            ToolTip.SetTip(button, id ?? name);
+            if (feed != null)
+            {
+                FeedActions(button, feed);
+                if (!feed.Local)
+                {
+                    var dot = new Border { Name = "FeedHealth", Width = 7, Height = 7, Margin = new(9, 0, 0, 0), CornerRadius = new(4), Background = Brush("Line") };
+                    indicators[feed.Address] = dot;
+                    if (health.TryGetValue(feed.Address, out var ok)) SetHealth(feed, ok);
+                    Grid.SetColumn(dot, 2);
+                    row.Children.Add(dot);
+                }
+            }
+            ToolTip.SetTip(button, caption != name && feed != null ? $"{caption}\n{id}" : id ?? name);
             (group ?? sidebar).Children.Add(button);
         }
         void Group(string name)
         {
-            var heading = Label(name, 11, "Muted");
+            var heading = Label(L(name), 11, "Muted");
             heading.Margin = new(12, 18, 0, 5);
             sidebar.Children.Add(heading);
         }
         Group("LIBRARY");
-        Item("All packages", "M2,5 L10,1 18,5 18,15 10,19 2,15 Z M2,5 L10,9 18,5 M10,9 V19", () => ShowSearch(new(null, "", Landing: true)));
-        Item("Favorites", "M10,1 L13,7 19,8 14,13 15,19 10,16 5,19 6,13 1,8 7,7 Z", () => Saved(true));
-        Item("Recent", "M10,2 A8,8 0 1 1 9.99,2 M10,5 V10 L14,12", () => Saved(false));
-        Item("Inspect packages", "M9,18 H2 V2 H11 L16,7 V9 M11,2 V7 H16 M12,10 A3.5,3.5 0 1 1 11.99,10 M15,16 L19,20", LocalPackages);
+        Item("All packages", PageSymbol("All packages"), () => ShowSearch(new(null, "", Landing: true)));
+        Item("Favorites", PageSymbol("Favorites"), () => Saved(true));
+        Item("Recent", PageSymbol("Recent"), () => Saved(false));
+        Item("Inspect packages", PageSymbol("Inspect packages"), LocalPackages);
+        Item("Publishing history", PageSymbol("Publishing history"), PublishHistory);
         void Sources(string heading, IEnumerable<Feed> items, bool collapsed, Action<bool> set)
         {
             var feeds = items.Where(f => f.Enabled).ToList();
@@ -288,7 +365,7 @@ public sealed partial class Shell : Window
                 links.IsVisible = !collapsed;
                 Control Caption() => Columns("22,*,Auto",
                     Glyph(links.IsVisible ? "M4,7 L10,13 16,7" : "M7,4 L13,10 7,16", size: 15),
-                    Label(heading, 11, "Muted"), Label(feeds.Count.ToString(), 12, "Muted"));
+                    Label(L(heading), 11, "Muted"), Label(feeds.Count.ToString(), 12, "Muted"));
                 var toggle = new Button
                 {
                     Name = "Toggle" + heading,
@@ -314,11 +391,11 @@ public sealed partial class Shell : Window
             Sources("LOCAL", state.Sources.Where(f => f.Local), state.LocalCollapsed, x => state.LocalCollapsed = x);
         }
         else Sources("SOURCES", state.Sources, false, _ => { });
-        Item("Add source", "M2,10 H18 M10,2 V18", () => Edit(null));
-        commands.Add(("Open local package…", () => Choose(null)));
-        if (uploadTarget is { } target) commands.Add(($"Publish to {target.Name}…", () => Choose(target)));
+        Item("Add source", PageSymbol("Add source"), () => Edit(null));
+        commands.Add(("Open local package…", () => Choose()));
+        if (uploadTarget is { } target) commands.Add(($"Publish to {target.Name}…", () => ShowPublish(target)));
         footer.Children.Add(new Border { Height = 1, Margin = new(10, 12), Background = Brush("Line") });
-        Item("Settings", "M2,6 H7 M11,6 H18 M2,14 H11 M15,14 H18 M7,4 H11 V8 H7 Z M11,12 H15 V16 H11 Z", SettingsPage, group: footer);
+        Item("Settings", PageSymbol("Settings"), SettingsPage, group: footer);
     }
 
     readonly Dictionary<string, (SessionLogin? Login, Catalog Client)> clients = new(StringComparer.Ordinal);
@@ -346,6 +423,11 @@ public sealed partial class Shell : Window
     {
         var mode = Effective(feed);
         SessionLogin? login = mode is FeedAuth.Basic or FeedAuth.Token ? sessions.GetValueOrDefault(feed.Address) : null;
+        if (mode == FeedAuth.GitHub && github.TryGetValue(feed.GitHubUser ?? "", out var gh))
+        {
+            if (gh.Profile.Expires <= DateTimeOffset.UtcNow) throw new InvalidOperationException("GitHub token expired. Reconnect in Settings → Integrations.");
+            login = gh.Login;
+        }
         if (mode == FeedAuth.GitLab && GitLabRegistry.Server(feed) is { } server && accounts.TryGetValue(server, out var account))
             login = new SessionLogin(account.User, await ApiToken(server, token));
         token.ThrowIfCancellationRequested();

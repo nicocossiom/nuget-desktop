@@ -51,7 +51,10 @@ public sealed class PackageDiskTests : IDisposable
         const string scope = "https://api.nuget.org/v3/index.json\nAnonymous\n";
         await disk.Save(scope, package, disk.Generation, default);
         await disk.Save("private", package, disk.Generation, default);
+        await disk.Image(new Uri("https://images.example.org/icon"), () => Task.FromResult<byte[]?>([1, 2]), 100, default);
+        Assert.Single(folder.GetFiles("image-*.cache", SearchOption.AllDirectories));
         await disk.Clear(otherOnly: true);
+        Assert.Empty(folder.GetFiles("image-*.cache", SearchOption.AllDirectories));
         Assert.NotNull(await disk.Find(scope, package.Identity, TimeSpan.FromDays(1), default));
         Assert.Null(await disk.Find("private", package.Identity, TimeSpan.FromHours(1), default));
     }

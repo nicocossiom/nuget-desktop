@@ -14,7 +14,7 @@ public sealed partial class Shell
     static readonly int[] PageSizes = [10, 25, 50, 100];
 
     sealed record PackageQuery(Feed[]? Scope, string Text, int Offset = 0, bool Prerelease = false,
-        FrameworkFilter? Framework = null, bool Exact = false, int Type = 0, int Sort = 0, bool Landing = false);
+        FrameworkFilter? Framework = null, bool Exact = false, int Type = 0, int Sort = 0, bool Landing = false, Criteria? Advanced = null);
 
     sealed class Result(Feed feed, PackageCard metadata, string origin, PackageQuery request, Catalog catalog)
     {
@@ -46,6 +46,7 @@ public sealed partial class Shell
         var source = initial.Scope is [var single] ? single : null;
         var title = source?.Name ?? (initial.Scope == null ? "All packages" : "Selected feeds");
         var destination = source;
+        RememberSearch(title, initial);
         Start(title, source?.Address ?? "All packages", destination);
         page.Children.Clear();
         Button Mode(bool pages, string path, string tip)
@@ -91,11 +92,11 @@ public sealed partial class Shell
         }
         if (destination != null)
         {
-            var publish = ActionButton("Publish package", Upload, () => Choose(destination));
+            var publish = ActionButton("Publish package", Upload, () => ShowPublish(destination));
             ToolTip.SetTip(publish, $"Choose or drop a .nupkg to review before publishing to {destination.Name}");
-            Add(Columns("*,Auto", Label(title, 26), Row(modes, publish)));
+            Add(Columns("*,Auto", PageHeading(title, source), Row(modes, publish)));
         }
-        else Add(Columns("*,Auto", Label(title, 26), modes));
+        else Add(Columns("*,Auto", PageHeading(title, source), modes));
         if (source != null)
         {
             var address = Label(source.Address, 13, "Muted");
@@ -113,13 +114,13 @@ public sealed partial class Shell
         else if (initial.Scope != null) Add(Label(string.Join("  ·  ", feeds.Select(f => f.Name)), 13, "Muted"));
         var search = searchInput = new TextBox
         {
-            PlaceholderText = "Search packages or Tags:\"serilog\"",
+            PlaceholderText = L("Search packages or Tags:\"serilog\""),
             Text = initial.Text,
             Name = "PackageSearch"
         };
         var selectedFrameworks = initial.Framework;
-        var preview = new CheckBox { Name = "Prerelease", Content = "Prerelease", IsChecked = initial.Prerelease };
-        var exact = new CheckBox { Name = "ExactId", Content = "Exact ID", IsChecked = initial.Exact };
+        var preview = new CheckBox { Name = "Prerelease", Content = L("Prerelease"), IsChecked = initial.Prerelease };
+        var exact = new CheckBox { Name = "ExactId", Content = L("Exact ID"), IsChecked = initial.Exact };
         var ordered = new ObservableCollection<Result>();
         var errors = Stack(6);
         var list = new ItemsControl
@@ -136,11 +137,16 @@ public sealed partial class Shell
         var results = Stack(10);
         string[] types = ["", "Dependency", "DotnetTool", "Template", "MSBuildSdk", "McpServer"];
         string[] labels = ["All types", "Dependency", ".NET tool", "Template", "MSBuild SDK", "MCP server"];
-        var sort = new ComboBox { Name = "SortPackages", ItemsSource = new[] { "Relevance", "Downloads", "Recently updated" }, SelectedIndex = initial.Sort, Width = 164 };
+        var sort = new ComboBox { Name = "SortPackages", ItemsSource = new[] { L("Relevance"), L("Downloads"), L("Recently updated") }, SelectedIndex = initial.Sort, Width = 164 };
         ToolTip.SetTip(sort, "Order loaded results. In pages mode, order the current page.");
         int type = initial.Type;
+        var author = new TextBox { PlaceholderText = L("Author"), Text = initial.Advanced?.Author };
+        var tag = new TextBox { PlaceholderText = L("Tag"), Text = initial.Advanced?.Tag };
+        var license = new TextBox { PlaceholderText = L("License (e.g. MIT)"), Text = initial.Advanced?.License };
+        var vulnerable = new CheckBox { Content = L("Vulnerable"), IsChecked = initial.Advanced?.Vulnerable == true };
+        var deprecated = new CheckBox { Content = L("Deprecated"), IsChecked = initial.Advanced?.Deprecated == true };
         PackageQuery Read() => new(initial.Scope, search.Text?.Trim() ?? "", 0,
-            preview.IsChecked == true, selectedFrameworks, exact.IsChecked == true, type, sort.SelectedIndex);
+            preview.IsChecked == true, selectedFrameworks, exact.IsChecked == true, type, sort.SelectedIndex, Advanced: Criteria.Create(author.Text, tag.Text, license.Text, vulnerable.IsChecked == true, deprecated.IsChecked == true));
         currentQuery = Read;
         var scope = FeedPicker(enabled, initial.Scope, selected => ShowSearch(Read() with { Scope = selected }));
         int found = 0; var footer = Stack(4);
@@ -184,11 +190,14 @@ public sealed partial class Shell
         for (int i = 0; i < types.Length; i++)
         {
             int index = i;
-            var option = new RadioButton { Name = "Type" + types[i], Content = labels[i], GroupName = "PackageType", IsChecked = type == i };
+            var option = new RadioButton { Name = "Type" + types[i], Content = L(labels[i]), GroupName = "PackageType", IsChecked = type == i };
             option.IsCheckedChanged += (_, _) => { if (option.IsChecked == true && searchInput == search) { type = index; if (!home) Run(Read()); } };
             choices.Children.Add(option);
         }
         void Submit() => Run(Read());
+        var advanced = new Expander { Header = L("Advanced"), HorizontalAlignment = HorizontalAlignment.Stretch,
+            IsExpanded = initial.Advanced != null,
+            Content = Stack(5, author, tag, license, vulnerable, deprecated, Button("Apply filters", () => Submit())) };
         var targets = FrameworkPicker(initial.Framework, value =>
         {
             selectedFrameworks = value;
@@ -223,13 +232,13 @@ public sealed partial class Shell
         }
         help.Flyout = examples;
         var bar = Columns("*,Auto,Auto", search, help, submit);
-        var ordering = Row(Label("Sort loaded by", 13, "Muted"), sort);
+        var ordering = Row(Label(L("Sort loaded by"), 13, "Muted"), sort);
         var top = Columns("*,Auto", count, ordering);
         if (home)
         {
             var options = new WrapPanel { ItemSpacing = 14, LineSpacing = 6 };
             foreach (var c in new Control[] { scope, preview, exact }) options.Children.Add(c);
-            var center = Stack(14, bar, options, targets, Label("Package type", 16), choices, Button("Browse all packages", Submit));
+            var center = Stack(14, bar, options, targets, Label(L("Package type"), 16), choices, advanced, Button("Browse all packages", Submit));
             center.MaxWidth = 550;
             center.HorizontalAlignment = HorizontalAlignment.Center;
             center.Margin = new(0, 40);
@@ -237,7 +246,7 @@ public sealed partial class Shell
         }
         else
         {
-            var filters = Stack(8, Label("Feeds", 16), scope, targets, Label("Package type", 16), choices, preview, exact, reset);
+            var filters = Stack(8, Label(L("Feeds"), 16), scope, targets, Label(L("Package type"), 16), choices, preview, exact, advanced, reset);
             var fixedFilters = new ScrollViewer { Name = "Filters", Width = 212, Margin = new(0, 26, 16, 20), Content = filters };
             bar.AttachedToVisualTree += (_, _) => rail.Content = fixedFilters;
             bar.DetachedFromVisualTree += (_, _) => { if (rail.Content == fixedFilters) rail.Content = null; };
@@ -286,13 +295,14 @@ public sealed partial class Shell
                 else Begin();
                 return;
             }
+            if (!append) RememberSearch(title, request, true);
             more = null;
             var before = append ? found : 0;
             var query = request.Text;
             var offset = request.Offset;
-            reset.IsVisible = query.Length > 0 || request.Prerelease || request.Framework != null || request.Exact || request.Type != 0 || request.Sort != 0;
+            reset.IsVisible = request.Advanced != null || query.Length > 0 || request.Prerelease || request.Framework != null || request.Exact || request.Type != 0 || request.Sort != 0;
             var origin = reset.IsVisible ? "search results" : title;
-            search.PlaceholderText = request.Exact ? "Enter the full package ID" : "Search packages or Tags:\"serilog\"";
+            search.PlaceholderText = request.Exact ? L("Enter the full package ID") : L("Search packages or Tags:\"serilog\"");
             if (!append) { CancelDates(); errors.Children.Clear(); exhausted.Clear(); ordered.Clear(); relevance.Clear(); count.Text = ""; found = 0; }
             footer.Children.Clear();
             bool next = false;
@@ -310,7 +320,7 @@ public sealed partial class Shell
                     {
                         var catalog = await Client(feed, token);
 
-                        bool landing = state.DiskCache && PackageDisk.Public(feed) && Effective(feed) == FeedAuth.Anonymous &&
+                        bool landing = request.Advanced == null && state.DiskCache && PackageDisk.Public(feed) && Effective(feed) == FeedAuth.Anonymous &&
                             offset == 0 && query.Length == 0 && !request.Prerelease && !request.Exact && request.Framework == null && request.Type == 0;
                         var epoch = disk.Generation;
                         var searchTask = Task.Run(() => catalog.Search(query, request.Prerelease, request.Framework,
@@ -333,7 +343,10 @@ public sealed partial class Shell
                         }
                         var page = await searchTask;
                         token.ThrowIfCancellationRequested();
-                        var cards = page.Items.Select(PackageCard.From).ToArray();
+                        var cards = request.Advanced == null ? page.Items.Select(PackageCard.From).ToArray()
+                            : await request.Advanced.Filter(page.Items, catalog, token);
+                        token.ThrowIfCancellationRequested();
+                        SetHealth(feed, true);
                         if (landing) _ = Task.Run(() => disk.SaveLanding(pageSize, cards, epoch, CancellationToken.None));
                         foreach (var old in cachedRows) { relevance.Remove(old); ordered.Remove(old); }
                         next |= page.HasNext;
@@ -371,7 +384,17 @@ public sealed partial class Shell
 #if STARTUP_PROBE
                         if (Environment.GetCommandLineArgs().Contains("--startup-probe")) Console.Error.WriteLine(ex);
 #endif
-                        known = false; var message = Label($"{feed.Name}   ·   {Error(ex)}", 14, "Fail");
+                        SetHealth(feed, false);
+                        known = false;
+                        var reason = Error(ex);
+                        if (AuthenticationError(ex) != null && Effective(feed) == FeedAuth.GitLab &&
+                            GitLabRegistry.Server(feed) is { } server && accounts.TryGetValue(server, out var git))
+                        {
+                            if (git.Session == null) CheckRenewals(server);
+                            else
+                                reason = "The registry rejected browser sign-in. Check package permissions or use a personal access token in Settings → Integrations → GitLab.";
+                        }
+                        var message = Label($"{feed.Name}   ·   {reason}", 14, "Fail");
                         errors.Children.Add(AuthenticationError(ex) == null && ex is not InvalidOperationException ? message :
                             Columns("*,Auto", message, ActionButton("Manage access", Pencil, () => Edit(feed, true))));
                     }
@@ -390,7 +413,7 @@ public sealed partial class Shell
                     var pages = Math.Max(1, (max + pageSize - 1) / pageSize);
                     var number = offset / pageSize + 1;
                     var caption = known ? $"Page {number:N0} of {pages:N0}" : $"Page {number:N0} · total unavailable";
-                    if (known) count.Text = $"{total:N0} packages" + (request.Framework != null || request.Type != 0 ? " before local filters" : "") + $"  ·  {found} shown";
+                    if (known) count.Text = $"{total:N0} packages" + (request.Advanced != null || request.Framework != null || request.Type != 0 ? " before local filters" : "") + $"  ·  {found} shown";
                     var pager = Row(prev, Label(caption), following);
                     pager.HorizontalAlignment = HorizontalAlignment.Center;
                     footer.Children.Add(pager);
@@ -458,6 +481,12 @@ public sealed partial class Shell
             });
         });
         row.Name = "PackageResult";
+        row.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(row).Properties.IsMiddleButtonPressed) return;
+            e.Handled = true;
+            NewTab(() => Details(feed, id.Id, id.Version.ToNormalizedString(), feed.Name, () => Browse(feed)));
+        };
         Avalonia.Automation.AutomationProperties.SetName(row, $"{feed.Name} {id.Id} {id.Version}");
         row.HorizontalAlignment = HorizontalAlignment.Stretch;
         row.HorizontalContentAlignment = HorizontalAlignment.Stretch;
@@ -488,25 +517,45 @@ public sealed partial class Shell
     void Saved(bool favorites)
     {
         var origin = favorites ? "Favorites" : "Recent";
+        RememberSaved(origin, favorites);
         Start(origin);
         var items = favorites ? state.Favorites : state.Recent;
-        if (items.Count == 0) Add(Label(favorites ? "Mark a package as a favorite from its details." : "Opened packages will appear here."));
-
-        foreach (var item in items)
+        var filter = new TextBox { PlaceholderText = L("Filter by package, version or feed"), Name = "HistoryFilter" };
+        var results = Stack(8);
+        var action = favorites ? Button("Check for updates", () => CheckFavorites(true)) :
+            Button("Clear history", () => { state.Recent.Clear(); state.Visits.Clear(); Save(); Saved(false); });
+        Add(Columns("*,Auto", filter, action), results);
+        void Draw()
         {
-            var feed = state.Sources.Find(f => f.Enabled && f.Address == item.Address);
-            var button = Button($"{item.Id}   {item.Version}    ·    {feed?.Name ?? "Source unavailable"}",
-                () => Details(feed!, item.Id, item.Version, origin, () => Saved(favorites)));
-            button.Name = "SavedPackage";
-            button.IsEnabled = feed != null;
-            Add(button);
+            results.Children.Clear();
+            foreach (var item in items)
+            {
+                var feed = state.Sources.Find(f => f.Enabled && f.Address == item.Address);
+                var title = $"{item.Id}   {item.Version}    ·    {feed?.Name ?? "Source unavailable"}";
+                if (!title.Contains(filter.Text?.Trim() ?? "", StringComparison.OrdinalIgnoreCase)) continue;
+                if (!favorites && state.Visits.TryGetValue(VisitKey(item), out var visited)) title += $"    ·    {visited.LocalDateTime:g}";
+                var button = Button(title, () => Details(feed!, item.Id, item.Version, origin, () => Saved(favorites)));
+                button.Name = "SavedPackage";
+                button.PointerPressed += (_, e) =>
+                {
+                    if (feed == null || !e.GetCurrentPoint(button).Properties.IsMiddleButtonPressed) return;
+                    e.Handled = true;
+                    NewTab(() => Details(feed, item.Id, item.Version, feed.Name, () => Browse(feed)));
+                };
+                button.IsEnabled = feed != null;
+                results.Children.Add(button);
+            }
+            if (results.Children.Count == 0) results.Children.Add(Label(L("No matching packages."), 13, "Muted"));
         }
+        filter.TextChanged += (_, _) => Draw();
+        Draw();
     }
 
     readonly Border paletteLayer = new() { IsVisible = false, Name = "CommandOverlay" };
     Action? dismissPalette;
 
-    void Palette()
+    void Palette() => Palette(false);
+    void Palette(bool commandsOnly)
     {
         if (paletteLayer.IsVisible) return;
         var previous = FocusManager?.GetFocusedElement();
@@ -524,7 +573,7 @@ public sealed partial class Shell
                 return Row(feed == null ? Glyph(commandIcons.GetValueOrDefault(name, name.StartsWith("Publish") ? Upload : name.StartsWith("Open") ? Folder : SearchIcon)) : FeedIcon(feed), Label(name));
             })
         };
-        var surface = Card(Stack(10, box, results, Label("↑ ↓  Navigate      Enter  Select      Esc  Clear or close", 12, "Muted")));
+        var surface = Card(Stack(10, box, results, Label($"{ShortcutText("Previous")} / {ShortcutText("Next")}  Navigate      {ShortcutText("Accept")}  Select      {ShortcutText("Dismiss")}  Clear or close", 12, "Muted")));
         surface.Width = 560;
         surface.Margin = new(0, 6, 0, 0);
         surface.VerticalAlignment = VerticalAlignment.Top;
@@ -575,37 +624,44 @@ public sealed partial class Shell
         results.DoubleTapped += (_, _) => Accept();
         surface.AddHandler(KeyDownEvent, (_, e) =>
         {
-            if (e.Key == Key.Escape)
+            if (gestures["Dismiss"].Matches(e))
             {
                 if (string.IsNullOrEmpty(box.Text)) ClosePanel();
                 else { box.Text = ""; box.Focus(); }
             }
-            else if (e.Key == Key.Enter) Accept();
-            else if (e.Key is Key.Up or Key.Down && matches.Count > 0)
+            else if (gestures["Accept"].Matches(e)) Accept();
+            else if ((gestures["Previous"].Matches(e) || gestures["Next"].Matches(e)) && matches.Count > 0)
             {
-                results.SelectedIndex = Math.Clamp(results.SelectedIndex + (e.Key == Key.Up ? -1 : 1), 0, matches.Count - 1);
+                results.SelectedIndex = Math.Clamp(results.SelectedIndex + (gestures["Previous"].Matches(e) ? -1 : 1), 0, matches.Count - 1);
                 results.ScrollIntoView(results.SelectedIndex);
             }
             else return;
             e.Handled = true;
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
 
+        if (commandsOnly) { box.Text = "> "; box.CaretIndex = 2; }
         Filter();
         box.Focus();
     }
 
-    void Test(Feed feed, SessionLogin? login = null, Action? onDenied = null) => Work("Testing connection", async token =>
+    async Task ProbeSource(Feed feed, SessionLogin? login, CancellationToken token)
     {
         var catalog = login == null ? await Client(feed, token, fresh: true) : state.OpenCatalog(feed, login);
-        try { await Task.Run(() => catalog.Search("", true, null, 0, 1, token), token); }
+        await Task.Run(() => catalog.Search("", true, null, 0, 1, token), token);
+        token.ThrowIfCancellationRequested();
+    }
+
+    void Test(Feed feed, SessionLogin? login, Action onDenied) => Work("Testing connection", async token =>
+    {
+        try { await ProbeSource(feed, login, token); }
         catch (Exception ex) when (!token.IsCancellationRequested && AuthenticationError(ex) != null)
         {
-            if (onDenied != null) onDenied(); else Edit(feed, true);
+            onDenied();
             status.Text = AuthenticationError(ex);
             return;
         }
         token.ThrowIfCancellationRequested();
-        status.Text = "Connected to " + catalog.Feed.Name;
+        status.Text = "Connected to " + feed.Name;
     });
 
 }

@@ -4,6 +4,33 @@ using Xunit;
 
 public class GitLabTests
 {
+    [Theory]
+    [InlineData(true, true, FeedAuth.Config)]
+    [InlineData(true, false, FeedAuth.GitLab)]
+    [InlineData(false, true, FeedAuth.GitLab)]
+    [InlineData(false, false, FeedAuth.GitLab)]
+    public void BrowserSignInPreservesConfiguredRegistryAccess(bool oauth, bool configured, FeedAuth expected)
+        => Assert.Equal(expected, GitLabRegistry.RegistryAuth(oauth, configured));
+
+    [Fact]
+    public void SharedClientsAreScopedToExactHttpsOrigins()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var file = Path.Combine(dir.FullName, "gitlab-oauth.json");
+            Assert.Empty(GitLabOAuth.SharedClients(dir.FullName));
+            File.WriteAllText(file, """{"https://Git.invalid":"one","https://git.invalid:8443/":"two","http://git.invalid":"three","https://example.invalid/path":"four"}""");
+            var clients = GitLabOAuth.SharedClients(dir.FullName);
+            Assert.Equal(2, clients.Count);
+            Assert.Equal("one", clients["https://git.invalid/"]);
+            Assert.Equal("two", clients["https://git.invalid:8443/"]);
+            File.WriteAllText(file, "{");
+            Assert.Empty(GitLabOAuth.SharedClients(dir.FullName));
+        }
+        finally { dir.Delete(true); }
+    }
+
     sealed class LiveGitLabFactAttribute : FactAttribute
     {
         public LiveGitLabFactAttribute()
@@ -63,7 +90,7 @@ public class GitLabTests
             Assert.Equal("/api/v4/groups/683/projects", request.RequestUri!.AbsolutePath);
             Assert.Contains("include_subgroups=true", request.RequestUri.Query);
             Assert.Contains("search=a%26b", request.RequestUri.Query);
-            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent("""[{"id":42,"path_with_namespace":"group/sub/repo","web_url":"https://other.invalid"}]""") });
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent("""[{"id":42,"path_with_namespace":"group/sub/repo","avatar_url":"https://other.invalid/private.png","web_url":"https://other.invalid"}]""") });
         }
     }
     [Fact]
@@ -73,7 +100,9 @@ public class GitLabTests
         var group = Feed.Create("Group", "https://git.invalid/api/v4/groups/683/-/packages/nuget/index.json");
         var server = GitLabRegistry.Server(group)!;
         var streamed = new List<Feed>();
-        var projects = await GitLabRegistry.Discover(http, server, "example", group, false, "a&b", default, streamed.Add);
+        var avatars = new Dictionary<Feed, Uri>();
+        var projects = await GitLabRegistry.Discover(http, server, "example", group, false, "a&b", default, streamed.Add, avatars.Add);
+        Assert.Equal("https://git.invalid/api/v4/projects/42/avatar", avatars[projects.Single()].AbsoluteUri);
         Assert.Equal(projects, streamed);
         var project = Assert.Single(projects);
         Assert.Equal("https://git.invalid/api/v4/projects/42/packages/nuget/index.json", project.Address);

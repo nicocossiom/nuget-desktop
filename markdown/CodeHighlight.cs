@@ -233,7 +233,8 @@ internal static class CodeHighlight
                     if (lineLength > 2048 || elapsed.ElapsedMilliseconds > 500) return false;
 
                     string line = cursor == 0 && lineEnd == length ? code : code.Substring(cursor, lineLength);
-                    var result = grammar.TokenizeLine(line, state, TimeSpan.FromMilliseconds(50));
+                    // The first line also pays for lazy grammar initialization on a cold start.
+                    var result = grammar.TokenizeLine(line, state, TimeSpan.FromMilliseconds(cursor == 0 ? 200 : 50));
                     state = result.RuleStack;
 
                     int position = 0;

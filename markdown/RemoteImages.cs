@@ -3,7 +3,7 @@ using System.Net.Sockets;
 
 namespace NuGetDesktop.Markdown;
 
-internal static class RemoteImages
+public static class RemoteImages
 {
     static readonly SemaphoreSlim Slots = new(4);
     static readonly HttpClient Client = new(new SocketsHttpHandler
@@ -48,7 +48,7 @@ internal static class RemoteImages
             && !(b[0] == 198 && b[1] is 18 or 19);
     }
 
-    internal static async Task<byte[]?> Fetch(Uri uri, CancellationToken token)
+    public static async Task<byte[]?> Fetch(Uri uri, CancellationToken token)
     {
         await Slots.WaitAsync(token).ConfigureAwait(false);
         try
