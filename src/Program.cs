@@ -13,6 +13,11 @@ public sealed partial class App : Application
     public static void Main(string[] args)
     {
 #if STARTUP_PROBE
+        if (OperatingSystem.IsMacOS() && args is ["--keychain-probe", var profileId, var step])
+        {
+            StartupProbe.CheckKeychain(Guid.Parse(profileId), step);
+            return;
+        }
         if (args is ["--trust-probe", var packagePath, var output])
         {
             var package = Archive.InspectFile(packagePath);

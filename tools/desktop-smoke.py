@@ -25,7 +25,11 @@ with tempfile.TemporaryDirectory() as folder:
         "Sources": [{"Name": "Samples", "Address": str(feed), "Enabled": True}],
         "Theme": "dark", "LoadRemoteImages": False,
     }), encoding="utf-8")
-    subprocess.run([app, "--startup-probe", root], timeout=75, check=True,
+    if app.suffix == ".app":
+        command = ["open", "-n", "-W", "-a", app, "--env", f"NUGET_SCREENSHOTS={output}", "--args"]
+    else:
+        command = [app]
+    subprocess.run([*command, "--startup-probe", root], timeout=75, check=True,
                    env={**os.environ, "NUGET_SCREENSHOTS": str(output)})
     for name in ("browse", "package", "inspect", "inspect-repeat"):
         if (output / (name + ".png")).stat().st_size < 4096:

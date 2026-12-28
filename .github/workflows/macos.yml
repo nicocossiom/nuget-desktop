@@ -1,0 +1,62 @@
+name: macOS installation
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Build a test-only Native AOT installer
+        shell: pwsh
+        env:
+          StartupProbe: 'true'
+        run: ./tools/package.ps1 -Version 1.0.0-test.1
+      - name: Install on the disposable Mac
+        run: |
+          pkg=$(find artifacts/osx-arm64/packages-* -name '*.pkg' -print -quit)
+          test -f "$pkg"
+          sudo -n /usr/sbin/installer -pkg "$pkg" -target /
+          exe=$(find /Applications -path '*/Contents/MacOS/NuGetDesktop' -type f -print -quit)
+          test -x "$exe"
+          app=${exe%/Contents/MacOS/NuGetDesktop}
+          echo "APP=$app" >> "$GITHUB_ENV"
+          echo "EXE=$exe" >> "$GITHUB_ENV"
+          plutil -lint "$app/Contents/Info.plist"
+          test "$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")" = NuGetDesktop
+          lipo -verify_arch arm64 "$exe"
+          "$(dirname "$exe")/osslsigncode" --version
+      - name: Check macOS Keychain across independent launches
+        run: |
+          id=$(uuidgen)
+          trap '"$EXE" --keychain-probe "$id" cleanup' EXIT
+          for step in create replace delete absent; do
+            "$EXE" --keychain-probe "$id" "$step" | grep -Fx "PASS Keychain $step"
+          done
+      - name: Launch installed app through Launch Services
+        run: python3 tools/desktop-smoke.py "$APP" screenshots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-installed-screens
+          path: screenshots/*.png
+          if-no-files-found: error
+      - name: Verify ad hoc bundle signing and tamper detection
+        run: |
+          copy="$RUNNER_TEMP/Probe.app"
+          ditto "$APP" "$copy"
+          codesign --force --deep --sign - "$copy"
+          codesign --verify --deep --strict --verbose=2 "$copy"
+          echo "test mutation" >> "$copy/Contents/Info.plist"
+          if codesign --verify --deep --strict "$copy"; then
+            echo "Modified bundle unexpectedly passed verification"
+            exit 1
+          fi

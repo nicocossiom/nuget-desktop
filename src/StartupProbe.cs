@@ -9,6 +9,29 @@ namespace NuGetDesktop;
 
 internal static class StartupProbe
 {
+    internal static void CheckKeychain(Guid id, string step)
+    {
+        const string address = "https://registry.invalid/test";
+        var profile = Path.Combine(Path.GetTempPath(), $"probe-{id:N}.json");
+        var vault = new CredentialVault(profile);
+        bool Matches(string password) => vault.Load<SessionLogin>("feed", address)?.Password == password;
+        bool passed = step switch
+        {
+            "create" => vault.Load<SessionLogin>("feed", address) == null &&
+                        vault.Store("feed", address, new SessionLogin("fixture", "dummy-1")),
+            "replace" => Matches("dummy-1") &&
+                         vault.Load<SessionLogin>("feed", address + "/other") == null &&
+                         new CredentialVault(profile + ".other").Load<SessionLogin>("feed", address) == null &&
+                         vault.Store("feed", address, new SessionLogin("fixture", "dummy-2")),
+            "delete" => Matches("dummy-2") && vault.Forget("feed", address),
+            "absent" => vault.Load<SessionLogin>("feed", address) == null,
+            "cleanup" => vault.Forget("feed", address),
+            _ => false
+        };
+        if (!passed) throw new InvalidOperationException("Keychain probe failed");
+        Console.WriteLine($"PASS Keychain {step}");
+    }
+
     internal static void Run(Shell shell, string profile)
     {
         shell.Opened += async (_, _) =>
