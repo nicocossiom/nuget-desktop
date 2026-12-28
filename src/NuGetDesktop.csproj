@@ -25,6 +25,7 @@
     <AssemblyMetadata Include="PreviewUpdates" Value="true" Condition="'$(PreviewUpdates)' == 'true'" />
     <InternalsVisibleTo Include="Tests" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
+    <PackageReference Include="Avalonia.Controls.DataGrid" Version="12.1.2" />
     <PackageReference Include="Avalonia.Controls.ColorPicker" Version="12.1.6" />
     <PackageReference Include="Avalonia.Desktop" Version="12.1.6" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
@@ -40,4 +41,8 @@
     <TrimmerRootAssembly Include="NuGet.Packaging" />
     <TrimmerRootAssembly Include="NuGet.Versioning" />
   </ItemGroup>
+  <Target Name="BundleAssemblyVerifier" AfterTargets="Publish"
+          Condition="('$(RuntimeIdentifier)' == 'linux-x64' Or '$(RuntimeIdentifier)' == 'linux-arm64' Or '$(RuntimeIdentifier)' == 'osx-x64' Or '$(RuntimeIdentifier)' == 'osx-arm64') And '$(BundleVerifier)' != 'false'">
+    <Exec Command="bash &quot;$(MSBuildProjectDirectory)/../tools/bundle-verifier.sh&quot; &quot;$(PublishDir)&quot; &quot;$(RuntimeIdentifier)&quot;" />
+  </Target>
 </Project>

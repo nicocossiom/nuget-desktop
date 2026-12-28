@@ -18,6 +18,14 @@ public class InspectionTests
     }
 
     [Fact]
+    public void UnsignedAssemblyDoesNotRequireAPlatformVerifier()
+    {
+        Assert.Equal("No Authenticode signature", AssemblyTrust.Verify(Workflow.Fixture("1.0.0"), "lib/net8.0/Example.dll"));
+        Assert.False(AssemblyTrust.IsVerified("Invalid file digest"));
+        Assert.False(AssemblyTrust.IsVerified("Verification unavailable"));
+    }
+
+    [Fact]
     public async Task ManagedMetadataAndMatchingSymbols()
     {
         var package = Workflow.Fixture("1.0.0");
@@ -134,5 +142,30 @@ public class InspectionTests
         var raw = new Uri($"https://example.org/group/repo/-/raw/{sha}/a/file.cs");
         Assert.Equal($"https://example.org/api/v4/projects/group%2Frepo/repository/files/a%2Ffile.cs/raw?ref={sha}",Shell.SourceApi(raw,lab)?.AbsoluteUri);
         Assert.Null(Shell.SourceApi(raw,hub));
+    }
+
+    [Fact]
+    public void PublicSurfaceAndDocumentationRespectOverloads()
+    {
+        const string dll="lib/net8.0/Example.dll";
+        var first=Workflow.Fixture("1.0.0");
+        var package=WithFile(first,"lib/net8.0/Example.xml",System.Text.Encoding.UTF8.GetBytes("""
+            <doc><members>
+            <member name="M:NuGetDesktop.Archive.Preview(System.String)"><summary>Preview <paramref name="path"/>.</summary><param name="path">Archive path</param><returns>Text</returns></member>
+            <member name="M:NuGetDesktop.Archive.Preview(System.Int32)"><summary>Wrong overload</summary></member>
+            </members></doc>
+            """));
+        var type=BinaryBrowser.Types(package,dll).Single(t=>t.Name=="Archive");
+        var members=BinaryBrowser.Items(package,dll,type.Row,true);
+        var preview=members.Single(m=>m.Name=="NuGetDesktop.Archive.Preview");
+        Assert.Equal("public string Preview(string path)",preview.Signature);
+        Assert.Equal("Preview path.\npath · Archive path\nReturns · Text",BinaryBrowser.Documentation(package,dll)[preview.DocId]);
+        Assert.DoesNotContain(members,m=>m.Name.EndsWith(".InspectFile"));
+        Assert.Contains(BinaryBrowser.Items(package,dll,type.Row),m=>m.Name.EndsWith(".InspectFile"));
+        var added=WithFile(first,"lib/net8.0/Test.dll",File.ReadAllBytes(typeof(InspectionTests).Assembly.Location));
+        var diff=Shell.Changes(added,first)["Public API"];
+        Assert.Contains(diff,line=>line.StartsWith("−") && line.Contains(nameof(PublicSurfaceAndDocumentationRespectOverloads)));
+        Assert.DoesNotContain(diff,line=>line.Contains("WithFile"));
+        Assert.Contains("Strong name flag",AssemblyReport.Read(first,dll).Sections["Signing"]);
     }
 }

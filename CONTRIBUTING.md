@@ -45,7 +45,9 @@ Native AOT requires the native compiler toolchain for your platform. On Windows 
 
 Output goes under `artifacts`. Use a fresh version or a clean output directory. Custom builds have no update feed by default. Distributors can pass their own HTTPS repository URL with `-UpdateFeed`.
 
-On Linux x64 install Clang and zlib development headers, then run
+Linux and macOS publishes build osslsigncode on the target host. Install CMake, Make or Ninja, curl and a C compiler. Linux builds need OpenSSL 3 and zlib development headers. macOS builds use Homebrew’s `openssl@3` static libraries. Keep the executable and the entire `third-party/osslsigncode` directory in distributions. The first publish downloads the checksum-pinned source archive. For a development-only cross-build, pass `-p:BundleVerifier=false`.
+
+On Linux x64 with Clang installed, run
 
 ```sh
 dotnet publish src -c Release -r linux-x64 --self-contained -p:WithAutomation=false -o artifacts/linux

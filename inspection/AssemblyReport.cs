@@ -35,6 +35,7 @@ public sealed record AssemblyReport(Dictionary<string,string> Sections, bool Man
         if (!pe.HasMetadata)
         {
             sections["Overview"] = $"Native binary\n{info}";
+            if(details) sections["Signing"]=AssemblySigning.Describe(pe,stream);
             return new(sections, false, deterministic, false, false, false);
         }
         var md = pe.GetMetadataReader();
@@ -42,6 +43,7 @@ public sealed record AssemblyReport(Dictionary<string,string> Sections, bool Man
         {
             var a = md.GetAssemblyDefinition();
             sections["Overview"] = $"{md.GetString(a.Name)}   {a.Version}\nMetadata   {md.MetadataVersion}\nCLR flags   {pe.PEHeaders.CorHeader?.Flags}\n{info}";
+            sections["Signing"]=AssemblySigning.Describe(pe,stream);
             string TypeName(EntityHandle handle)
             {
                 if (handle.Kind == HandleKind.TypeReference)
@@ -76,7 +78,7 @@ public sealed record AssemblyReport(Dictionary<string,string> Sections, bool Man
             }
             sections["Attributes"] = Lines(a.GetCustomAttributes().Select(Attribute));
             sections["References"] = Lines(md.AssemblyReferences.Select(md.GetAssemblyReference)
-                .Select(r => $"{md.GetString(r.Name)}   {r.Version}"));
+                .Select(r => $"{md.GetString(r.Name)}   {r.Version}   {AssemblySigning.Token(md.GetBlobBytes(r.PublicKeyOrToken),r.Flags.HasFlag(System.Reflection.AssemblyFlags.PublicKey))}"));
             IEnumerable<string> Members()
             {
                 foreach (var h in md.TypeDefinitions)

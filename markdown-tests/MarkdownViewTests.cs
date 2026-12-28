@@ -329,7 +329,10 @@ public class MarkdownViewTests(MarkdownSession fixture) : IClassFixture<Markdown
         var blocks = view.GetVisualDescendants().OfType<SelectableTextBlock>().ToArray();
         blocks[reverse ? 0 : 2].Focus();
         Point At(int index, int x) => blocks[index].TranslatePoint(new Point(x, 8), window)!.Value;
-        var (start, end) = reverse ? (At(2, 108), At(0, 2)) : (At(0, 2), At(2, 108));
+        // The text width depends on the platform's installed fonts.
+        var last = blocks[2].TextLayout.HitTestTextPosition("Last paragraph ".Length);
+        var target = blocks[2].TranslatePoint(last.Center, window)!.Value;
+        var (start, end) = reverse ? (target, At(0, 2)) : (At(0, 2), target);
         window.MouseDown(start, Avalonia.Input.MouseButton.Left);
         window.MouseMove(At(1, 50), Avalonia.Input.RawInputModifiers.LeftMouseButton);
         window.MouseMove(end, Avalonia.Input.RawInputModifiers.LeftMouseButton);

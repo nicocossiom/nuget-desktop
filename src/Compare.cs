@@ -7,7 +7,7 @@ public sealed partial class Shell
 {
     static string VisitKey(Bookmark b) => $"{b.Address}\n{b.Id}\n{b.Version}";
 
-    internal static Dictionary<string,string[]> Changes(Archive before, Archive after)
+    internal static Dictionary<string,string[]> Changes(Archive before, Archive after,CancellationToken ct=default)
     {
         static IEnumerable<string> Dependencies(Archive a) => a.Manifest.GetDependencyGroups()
             .SelectMany(g => g.Packages.Select(d => $"{g.TargetFramework.GetShortFolderName()} · {d.Id} {DependencyRange(d.VersionRange ?? VersionRange.All)}"));
@@ -22,8 +22,12 @@ public sealed partial class Shell
             ["Icon"] = a.Manifest.GetIcon(), ["README"] = a.Manifest.GetReadme()
         };
         var old = Fields(before);
+        string[] api;
+        try { api=Diff(BinaryBrowser.Surface(before,ct).ToArray(),BinaryBrowser.Surface(after,ct).ToArray()); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { api=[L("Comparison unavailable")+" · "+ex.Message]; }
         return new()
         {
+            ["Public API"] = api,
             ["Metadata"] = Fields(after).Where(p => p.Value != old[p.Key]).Select(p => $"{p.Key} · {old[p.Key] ?? "—"} → {p.Value ?? "—"}").ToArray(),
             ["Frameworks"] = Diff(before.Targets.Select(f => f.GetShortFolderName()), after.Targets.Select(f => f.GetShortFolderName())),
             ["Dependencies"] = Diff(Dependencies(before), Dependencies(after)),
@@ -47,11 +51,13 @@ public sealed partial class Shell
                 catalog.OpenVersion(new(current.Identity.Id, v), ct);
             var left = await Load(a);
             var right = await Load(b);
-            var changes = await Task.Run(() => Changes(left, right), ct);
+            var changes = await Task.Run(() => Changes(left, right,ct), ct);
             ct.ThrowIfCancellationRequested();
             foreach (var (title, items) in changes)
             {
-                var block = Stack(6, Label($"{title} · {items.Length}", 17));
+                var block = Stack(6, Label($"{L(title)} · {items.Length}", 17));
+                if (title=="Public API" && items.Any(x=>x.StartsWith('−')))
+                    block.Children.Add(Label(L("Potential breaking changes · Review removed or changed signatures in red."),13,"Busy"));
                 if (items.Length == 0) block.Children.Add(Label("No changes", 13, "Muted"));
                 else block.Children.Add(new ListBox { ItemsSource = items, MaxHeight = 340,
                     ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<string>((s, _) =>

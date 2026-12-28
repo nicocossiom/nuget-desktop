@@ -1,0 +1,47 @@
+name: Desktop compatibility
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: macos-latest
+            rid: osx-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Run desktop and Markdown tests
+        run: dotnet test NuGetDesktop.slnx -c Release -p:WithAutomation=false
+      - name: Publish Native AOT with local probes
+        run: dotnet publish src -c Release -r ${{ matrix.rid }} --self-contained -p:PublishAot=true -p:StartupProbe=true -p:WithAutomation=false -o artifacts/probe
+      - name: Check the bundled verifier
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          cd artifacts/probe
+          ./osslsigncode --version
+          test -s third-party/osslsigncode/COPYING.txt
+          test -s third-party/osslsigncode/osslsigncode-2.13.tar.gz
+      - name: Check the native registry client against a loopback feed
+        shell: pwsh
+        run: |
+          $app = if ($IsWindows) { 'NuGetDesktop.exe' } else { 'NuGetDesktop' }
+          & "./artifacts/probe/$app" --registry-probe registry.txt | Out-Host
+          if ($LASTEXITCODE -ne 0 -or (Get-Content registry.txt -Raw) -notlike 'PASS *') { throw 'Registry probe failed' }

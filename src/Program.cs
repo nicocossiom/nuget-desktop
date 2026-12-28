@@ -13,6 +13,12 @@ public sealed partial class App : Application
     public static void Main(string[] args)
     {
 #if STARTUP_PROBE
+        if (args is ["--trust-probe", var packagePath, var output])
+        {
+            var package = Archive.InspectFile(packagePath);
+            File.WriteAllText(output, AssemblyTrust.Verify(package, package.Files.First(f => f.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))));
+            return;
+        }
         if (args is ["--registry-probe", var result])
         {
             RegistryProbe.Run(result).GetAwaiter().GetResult();

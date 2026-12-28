@@ -157,7 +157,17 @@ public sealed class Workflow : IDisposable
     [Fact]
     public void CredentialRoundTripIsScopedToProfileAndUrl()
     {
-        if (OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS") == null) return;
+        if (OperatingSystem.IsLinux())
+        {
+            if (Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS") == null) return;
+            if (!System.Runtime.InteropServices.NativeLibrary.TryLoad("libsecret-1.so.0", out var library))
+            {
+                var unavailable = new CredentialVault(Path.Combine(root, "test.json"));
+                Assert.False(unavailable.Store("feed", "https://registry.invalid/test", new SessionLogin("fixture", "dummy-password")));
+                return;
+            }
+            System.Runtime.InteropServices.NativeLibrary.Free(library);
+        }
         var vault = new CredentialVault(Path.Combine(root, "test.json"));
         const string address = "https://registry.invalid/test";
         try

@@ -114,6 +114,25 @@ The package page builds the framework compatibility table and dependency control
 
 **Check health** runs [PackageHealth](../inspection/PackageHealth.cs) on demand. Publish review runs the same checks once per input before checking each destination. NuGet verifies package integrity and certificate trust. A deterministic marker records a build setting. Source Link coverage means recorded document paths have HTTPS mappings. Neither check rebuilds the project or retrieves source files.
 
+### API and dependency browsing
+
+[ApiSurface](../inspection/ApiSurface.cs) decodes signatures from metadata and uses XML documentation IDs to look up summaries, parameters and return descriptions in the assembly’s sibling XML file. The inspector reads members when a type is expanded. The public view includes protected members accessible to derived classes. [AssemblySigning](../inspection/AssemblySigning.cs) reports the CLR signing flag, key token and embedded Authenticode certificate details. The strong-name fields describe assembly identity. Authenticode, strong names and the NuGet archive signature are separate mechanisms.
+
+### Assembly trust
+
+Opening **Signing** starts [AssemblyTrust](../inspection/AssemblyTrust.cs) on a worker thread. It reads the PE certificate directory first, so unsigned binaries need no platform helper. For a signed file, it writes a temporary copy of the selected bytes and deletes it after verification. The inspector never loads the assembly as executable code.
+
+| Host | Verification policy |
+| --- | --- |
+| Windows | [WinVerifyTrust](../inspection/WindowsTrust.cs) checks the file and publisher with whole-chain revocation checking enabled. |
+| Linux and macOS | `osslsigncode verify -ignore-crl` checks the digest and certificate chain offline. The inspector prefers the paired signing and timestamp root bundles from a system .NET SDK, falling back to OpenSSL defaults. Revocation is unchecked. |
+
+Linux and macOS publishes [build a pinned helper](../tools/bundle-verifier.sh) beside the executable. Development builds without the helper also check `/usr/bin`, `/usr/local/bin` and `/opt/homebrew/bin`. The inspector passes a generated filename directly to the process, without invoking a shell. Missing tools, timeouts and verification failures never produce a verified status. Different roots and revocation policies can produce different results for the same assembly.
+
+**Compare versions** compares externally visible declarations by assembly path in `lib/` and `ref/`. A changed signature appears as a removal and an addition. A framework or assembly move can also appear as a removal. The comparison flags candidates for review and cannot guarantee source or binary compatibility. It limits each package to 100,000 declarations and 128 MiB of assembly input.
+
+[DependencyGraph](../src/DependencyGraph.cs) projects the selected framework’s dependencies as an expandable tree. It loads a matching version from the active feed on expansion and uses NuGet’s framework reducer for the next level. It stops at cycles or 32 levels. Independent branches can select different versions of the same dependency. A project restore can choose differently when it combines constraints from multiple paths and sources.
+
 ### Source and resource previews
 
 [BinaryBrowser](../inspection/BinaryBrowser.cs) reads members as a type is expanded. Embedded resources are returned as bytes. The viewer can render images, text or a hexadecimal sample, and save the complete resource up to 32 MiB. It never deserializes resource objects.

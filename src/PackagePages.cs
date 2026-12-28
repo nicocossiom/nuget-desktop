@@ -359,7 +359,21 @@ public sealed partial class Shell
 
     void PopulateDependencies(Archive package, StackPanel dependencies, Feed? feed)
     {
-        void Add(Control control) => dependencies.Children.Add(control);
+        var list=Stack(6);
+        if (feed!=null && package.Manifest.GetDependencyGroups().Any(g=>g.Packages.Any()))
+        {
+            var graph=new ContentControl { IsVisible=false };
+            var toggle=new CheckBox { Content=L("Dependency graph"),Name="DependencyGraph" };
+            toggle.IsCheckedChanged+=(_,_)=>{
+                graph.IsVisible=toggle.IsChecked==true;
+                list.IsVisible=!graph.IsVisible;
+                if (graph.IsVisible) graph.Content??=DependencyGraph(package,feed);
+            };
+            dependencies.Children.Add(toggle);
+            dependencies.Children.Add(graph);
+        }
+        dependencies.Children.Add(list);
+        void Add(Control control) => list.Children.Add(control);
         foreach (var group in package.Manifest.GetDependencyGroups())
         {
             Add(Label("Dependencies · " + group.TargetFramework.GetShortFolderName(), 17));
@@ -394,7 +408,7 @@ public sealed partial class Shell
                 Add(Columns("*,Auto", link, bounds));
             }
         }
-        if (dependencies.Children.Count == 0) Add(Label("No dependencies."));
+        if (list.Children.Count == 0) Add(Label(L("No dependencies.")));
     }
 
     internal static string DependencyRange(VersionRange range)

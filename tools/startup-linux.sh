@@ -8,7 +8,7 @@ work=$(realpath "$work")
 echo "Probe outputs: $work"
 if [[ ${SKIP_BUILD:-0} != 1 ]]; then
     mkdir -p "$work/source"
-    tar --exclude=bin --exclude=obj -cf - src markdown LICENSE NOTICE.txt global.json | tar -xf - -C "$work/source"
+    tar --exclude=bin --exclude=obj -cf - src inspection markdown tools/bundle-verifier.sh LICENSE NOTICE.txt global.json | tar -xf - -C "$work/source"
     cd "$work/source"
     for mode in jit native; do
         aot=false
