@@ -453,22 +453,27 @@ public sealed partial class Shell
         if (path != null ? !File.Exists(path) : !feed.Address.Equals("https://api.nuget.org/v3/index.json", StringComparison.OrdinalIgnoreCase)) return;
         actions.Children.Add(ActionButton("Download symbols", Down, () => Work("Getting symbols", async ct =>
         {
-            Archive symbols;
-            if (path != null) symbols = await Archive.Load(path, ct);
-            else
-            {
-                using var http = new HttpClient(new HttpClientHandler { UseCookies = false });
-                using var response = await http.GetAsync($"https://www.nuget.org/api/v2/symbolpackage/{Uri.EscapeDataString(package.Identity.Id)}/{Uri.EscapeDataString(package.Identity.Version.ToNormalizedString())}", HttpCompletionOption.ResponseHeadersRead, ct);
-                if (response.StatusCode == System.Net.HttpStatusCode.NotFound) throw new InvalidDataException("No symbols published for this version.");
-                response.EnsureSuccessStatusCode();
-                using var data = new LimitedBuffer();
-                await response.Content.CopyToAsync(data, ct);
-                symbols = new Archive(data.ToArray(), true);
-            }
-            ct.ThrowIfCancellationRequested();
-            if (!symbols.Identity.Equals(package.Identity)) throw new InvalidDataException("Symbol package identity mismatch.");
-            Download(symbols);
+            Download(await LoadSymbols(package,path,ct));
         })));
+    }
+
+    static async Task<Archive> LoadSymbols(Archive package,string? path,CancellationToken ct)
+    {
+        Archive symbols;
+        if (path != null) symbols = await Archive.Load(path, ct);
+        else
+        {
+            using var http = new HttpClient(new HttpClientHandler { UseCookies = false });
+            using var response = await http.GetAsync($"https://www.nuget.org/api/v2/symbolpackage/{Uri.EscapeDataString(package.Identity.Id)}/{Uri.EscapeDataString(package.Identity.Version.ToNormalizedString())}", HttpCompletionOption.ResponseHeadersRead, ct);
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound) throw new InvalidDataException("No symbols published for this version.");
+            response.EnsureSuccessStatusCode();
+            using var data = new LimitedBuffer();
+            await response.Content.CopyToAsync(data, ct);
+            symbols = new Archive(data.ToArray(), true);
+        }
+        ct.ThrowIfCancellationRequested();
+        if (!symbols.Identity.Equals(package.Identity)) throw new InvalidDataException("Symbol package identity mismatch.");
+        return symbols;
     }
 
     void Download(Archive package) => Work("Saving", async token =>
@@ -581,9 +586,9 @@ public sealed partial class Shell
 
     void Load(string path) => Work("Reading package", async token =>
     {
-        var archive = await Task.Run(() => Archive.Load(path, token), token);
+        var archive = await Task.Run(() => Archive.InspectFile(path), token);
         token.ThrowIfCancellationRequested();
-        Inspect(archive);
+        Inspect(archive,localPath: path);
     });
 
     // Keep the actual parent controls so returning preserves tab, tree and version selection.
@@ -634,92 +639,6 @@ public sealed partial class Shell
         back.MaxWidth = 390;
         ToolTip.SetTip(back, $"Back to {parentTitle}  ·  {ShortcutText("Back")}");
         page.Children.Insert(0, context == null ? back : Columns("Auto,*", back, Label("   " + context, 13, "Muted")));
-    }
-
-    void Inspect(Archive package, Feed? origin = null)
-    {
-        Nested("Inspect files", origin?.Name ?? "Local file");
-        Add(Label(package.FileName, 15, "Muted"));
-        var preview = new SelectableTextBlock
-        {
-            Name = "FilePreview", Text = "Select a file", FontSize = 13,
-            FontFamily = new FontFamily("Cascadia Mono,Consolas,Menlo,monospace"),
-            Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Ibeam)
-        };
-        var viewer = new ScrollViewer { Content = preview,
-            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
-        static Control Entry(string name, bool directory)
-        {
-            var path = directory ? Folder : Path.GetExtension(name).ToLowerInvariant() switch
-            {
-                ".dll" or ".exe" => Cube,
-                ".png" or ".svg" or ".jpg" or ".ico" => "M2,2 H18 V18 H2 Z M2,15 L8,9 12,13 15,10 18,13 M13,6 H14",
-                ".xml" or ".psmdcp" or ".nuspec" or ".cs" or ".json" or ".props" or ".targets" or ".rels" => "M6,5 L1,10 6,15 M14,5 L19,10 14,15 M12,2 L8,18",
-                _ => "M4,1 H12 L17,6 V19 H4 Z M12,1 V6 H17 M7,10 H14 M7,14 H12"
-            };
-            return Row(Glyph(path, directory ? "Ink" : "Muted", 15), Label(name));
-        }
-        var tree = new TreeView { Name = "PackageFiles" };
-        tree.Tapped += (_, e) =>
-        {
-            if (e.Source is not Visual source) return;
-            foreach (var visual in source.GetSelfAndVisualAncestors())
-            {
-                // Leave the built-in expander to handle its own click.
-                if (visual is Avalonia.Controls.Primitives.ToggleButton) return;
-                if (visual is not TreeViewItem node) continue;
-                if (node.ItemCount > 0) node.IsExpanded = !node.IsExpanded;
-                return;
-            }
-        };
-        var folders = new Dictionary<string, TreeViewItem>();
-        foreach (var path in package.Files)
-        {
-            var parts = path.Split('/');
-            var nodes = tree.Items;
-            var key = "";
-            foreach (var part in parts.SkipLast(1))
-            {
-                key += "/" + part;
-                if (!folders.TryGetValue(key, out var folder))
-                {
-                    folder = new TreeViewItem { Header = Entry(part, true) };
-                    folders[key] = folder;
-                    nodes.Add(folder);
-                }
-                nodes = folder.Items;
-            }
-            nodes.Add(new TreeViewItem { Header = Entry(parts.Last(), false), Tag = path });
-        }
-        tree.SelectionChanged += (_, _) =>
-        {
-            if (tree.SelectedItem is TreeViewItem { Tag: string file })
-                Work("Reading file", async token =>
-                {
-                    preview.Inlines = null;
-                    preview.Text = "";
-                    viewer.ScrollToHome();
-                    var text = await Task.Run(() => package.Preview(file), token);
-                    token.ThrowIfCancellationRequested();
-                    var background = ((ISolidColorBrush)Brush("Panel")).Color;
-                    if (Markdown.MarkdownView.HighlightFile(file, text, background) is { } runs)
-                        preview.Inlines = runs;
-                    else preview.Text = text;
-                });
-        };
-        var grid = Columns("2*,3*", tree, Card(viewer));
-        grid.ColumnSpacing = 12;
-        grid.MinHeight = 240;
-        var inspector = page;
-        void FitFiles(object? sender, SizeChangedEventArgs args)
-        {
-            var height = scroll.Bounds.Height - inspector.Margin.Top - inspector.Margin.Bottom - grid.Bounds.Top;
-            grid.Height = Math.Max(grid.MinHeight, height);
-        }
-        grid.SizeChanged += FitFiles;
-        grid.AttachedToVisualTree += (_, _) => scroll.SizeChanged += FitFiles;
-        grid.DetachedFromVisualTree += (_, _) => scroll.SizeChanged -= FitFiles;
-        Add(grid);
     }
 
 }

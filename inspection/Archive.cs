@@ -11,6 +11,17 @@ public sealed class Archive
 {
     public const int MaxBytes = 128 * 1024 * 1024;
     readonly byte[] data;
+    readonly string? inspectPath;
+    readonly DateTime modified;
+
+    // Only the read-only local inspector uses this path. Uploads always use a byte snapshot.
+    internal static Archive InspectFile(string path)
+    {
+        var file = new FileInfo(path);
+        if (file.Length > MaxBytes) throw new InvalidDataException("Package exceeds 128 MiB.");
+        return new Archive([],file.Extension.Equals(".snupkg",StringComparison.OrdinalIgnoreCase),
+            (int)file.Length,file.FullName,file.LastWriteTimeUtc);
+    }
     public PackageIdentity Identity { get; }
     public NuspecReader Manifest { get; }
     public string[] Files { get; }
@@ -41,8 +52,10 @@ public sealed class Archive
         return new(bytes, symbols);
     }
 
-    internal Archive(byte[] bytes, bool symbols = false, int? length = null)
+    internal Archive(byte[] bytes, bool symbols = false, int? length = null, string? inspectPath = null, DateTime modified = default)
     {
+        this.inspectPath = inspectPath;
+        this.modified = modified;
         Symbols = symbols; data = bytes; Length = length ?? bytes.Length;
         using var reader = new PackageArchiveReader(Open());
         Files = reader.GetFiles().Order().ToArray();
@@ -60,11 +73,23 @@ public sealed class Archive
         Targets = reader.GetSupportedFrameworks().Where(f => !f.IsUnsupported).Distinct().ToArray();
     }
 
-    public Stream Open() => new MemoryStream(data, 0, Length, false);
+    public Stream Open()
+    {
+        if (inspectPath == null) return new MemoryStream(data,0,Length,false);
+        var file = File.OpenRead(inspectPath);
+        try
+        {
+            if (file.Length != Length || File.GetLastWriteTimeUtc(file.SafeFileHandle) != modified)
+                throw new IOException("Package changed. Reopen it to continue.");
+            return file;
+        }
+        catch { file.Dispose(); throw; }
+    }
     public async Task Save(string path, CancellationToken token)
     {
         await using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
-        await output.WriteAsync(data.AsMemory(0, Length), token);
+        using var input = Open();
+        await input.CopyToAsync(output, token);
     }
 
     public byte[] Read(string path, int limit)

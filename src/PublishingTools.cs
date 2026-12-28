@@ -9,12 +9,6 @@ public sealed partial class Shell
         var warnings = new List<string>();
         if (package.Symbols) return warnings;
         var m = package.Manifest;
-        bool Missing(string? path) => string.IsNullOrWhiteSpace(path) || !package.Files.Contains(path.TrimStart('/'));
-        if (Missing(m.GetReadme())) warnings.Add("Missing README");
-        if (Missing(m.GetIcon())) warnings.Add("Missing embedded icon");
-        if (m.GetLicenseMetadata() == null && string.IsNullOrWhiteSpace(m.GetLicenseUrl())) warnings.Add("Missing license");
-        if (string.IsNullOrWhiteSpace(m.GetRepositoryMetadata()?.Url)) warnings.Add("Missing repository");
-        if (string.IsNullOrWhiteSpace(m.GetDescription())) warnings.Add("Missing description");
         foreach (var dep in m.GetDependencyGroups().SelectMany(g => g.Packages).Distinct())
         {
             ct.ThrowIfCancellationRequested();

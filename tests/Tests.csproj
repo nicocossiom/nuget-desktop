@@ -5,6 +5,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../LICENSE" LogicalName="Example.txt" />
     <ProjectReference Include="../src/NuGetDesktop.csproj" />
     <PackageReference Include="Avalonia.Headless" Version="12.1.6" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />

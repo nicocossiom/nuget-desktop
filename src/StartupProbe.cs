@@ -39,6 +39,23 @@ internal static class StartupProbe
                     var button = await Find(name) ?? throw new InvalidOperationException(name);
                     button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 }
+                if (Environment.GetEnvironmentVariable("NUGET_INSPECT_PROBE") is { } path)
+                {
+                    await Click("NavLocalPackages");
+                    await Sample("start");
+                    shell.OpenDroppedPackages(path);
+                    await Click("InspectLocal");
+                    if (await Find("CheckHealth") == null) throw new InvalidOperationException("Inspector unavailable");
+                    await Sample("tree");
+                    await Click("CheckHealth");
+                    for (int i = 0; i < 600 && !shell.GetVisualDescendants().OfType<TextBlock>().Any(x => x.Text == "SHA-256"); i++)
+                        await Task.Delay(100);
+                    await Sample("health");
+                    await Click("NestedBack");
+                    await Sample("back");
+                    shell.Close();
+                    return;
+                }
                 await Find("PackageResult");
                 await Sample("browse");
                 for (int i = 1; i <= 5; i++)

@@ -29,6 +29,7 @@
     <PackageReference Include="Avalonia.Desktop" Version="12.1.6" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
     <PackageReference Include="NuGet.Protocol" Version="6.14.4" />
+    <ProjectReference Include="../inspection/NuGetDesktop.Inspection.csproj" />
     <ProjectReference Include="../markdown/Markdown.csproj" />
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>

@@ -568,6 +568,17 @@ public sealed partial class Shell
                         batches.Add((destination,queue.Select(x => new UploadItem(x.Package)).ToList(),fields.Key));
                 if (batches.Select(b => b.Destination.Address).Distinct().Count() != batches.Count)
                     throw new InvalidOperationException("Remove the duplicate destination.");
+                var selection = queue.Select(x => x.Package).ToArray();
+                foreach (var package in selection)
+                {
+                    var symbols = selection.FirstOrDefault(x => x.Symbols && x.Identity.Equals(package.Identity));
+                    var checks = await Task.Run(() => PackageHealth.Analyze(package,symbols,ct),ct);
+                    if (reviewing != revision || ct.IsCancellationRequested) return;
+                    var warningsCount = checks.Count(c => c.Passed == false);
+                    var findings = HealthPanel(checks);
+                    report.Children.Add(new Expander { Header = $"{package.FileName} · {L("Package health")} · {warningsCount} {L("warnings")}",
+                        Content = findings, HorizontalAlignment = HorizontalAlignment.Stretch });
+                }
                 foreach (var (destination, items, _) in batches)
                 {
                 if (destination.Authentication == FeedAuth.GitHub && github.TryGetValue(destination.GitHubUser ?? "", out var gh) && !gh.Profile.Write)

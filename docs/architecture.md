@@ -12,7 +12,7 @@ NuGet Desktop is a .NET 10 application that talks directly to package sources. A
 
 ## Runtime
 
-The solution has two runtime projects. The [desktop host](../src/NuGetDesktop.csproj) owns the window, package operations, accounts and persistence. The [Markdown library](../markdown/Markdown.csproj) renders documents using Avalonia controls. It can run independently in the [preview app](../markdown-preview).
+The solution has three runtime projects. The [desktop host](../src/NuGetDesktop.csproj) owns the window, package operations, accounts and persistence. The [inspection library](../inspection) reads archives and checks package health without UI dependencies. The [Markdown library](../markdown/Markdown.csproj) renders documents using Avalonia controls. It can run independently in the [preview app](../markdown-preview).
 
 ```mermaid
 flowchart TB
@@ -21,14 +21,24 @@ flowchart TB
         Browse["Browse and package pages"]
         Publish["Publish dialog"]
         Catalog["Catalog · one source and login"]
-        Archive["Archive · package bytes and manifest"]
+        Inspector["Inspector · file tree and previews"]
+        Browse --> Inspector
         Shell --> Browse
         Shell --> Publish
         Browse --> Catalog
         Publish --> Catalog
-        Catalog -->|download| Archive
-        Archive -->|selected files| Publish
     end
+    subgraph Inspection["Inspection library"]
+        Archive["Archive · package bytes and manifest"]
+        Health["PackageHealth · signature and build checks"]
+        Health --> Assembly["AssemblyReport · PE and portable PDB"]
+        Health --> Archive
+    end
+    Catalog -->|download| Archive
+    Inspector --> Archive
+    Inspector --> Health
+    Publish -->|review| Health
+    Inspector --> Renderer
     Catalog --> Folder["Local folder"]
     Catalog --> Registry["NuGet v2 or v3"]
     Shell --> Accounts["GitHub and GitLab APIs"]
@@ -38,7 +48,7 @@ flowchart TB
 
 [Program.cs](../src/Program.cs) starts Velopack before initializing Avalonia, loads preferences and applies the theme. [Shell](../src/Shell.cs) builds the window in C#. Files such as [Browse.cs](../src/Browse.cs) and [PackagePages.cs](../src/PackagePages.cs) define parts of that same class. They share the window's controls, clients and operation state.
 
-When adding a feature, keep decisions about what to display in the page. [Catalog](../src/Catalog.cs) knows how to ask a source for package data. [Archive](../src/Archive.cs) knows how to interpret the resulting bytes. A local file dropped into the inspector can enter at `Archive` and skip registry discovery and authentication entirely.
+When adding a feature, keep decisions about what to display in the page. [Catalog](../src/Catalog.cs) knows how to ask a source for package data. [Archive](../inspection/Archive.cs) knows how to interpret the resulting bytes. A local file dropped into the inspector can enter at `Archive` and skip registry discovery and authentication entirely.
 
 On Windows, startup reads the **Hardware acceleration** preference before Avalonia selects a renderer. Software rendering is the default to reduce graphics memory overhead. Users can enable acceleration under **Settings → Appearance**, leave **Preferred GPU** on **Automatic** or choose a [Windows graphics adapter](../src/GraphicsAdapters.cs), then restart. The app matches the saved adapter name at startup and falls back to the first adapter if it is missing. Identically named devices share one entry. Other platforms use their Avalonia defaults.
 
@@ -95,8 +105,30 @@ The package page builds the framework compatibility table and dependency control
 
 1. **Resolve the version.** [PackagePages.cs](../src/PackagePages.cs) gets version metadata first. The page can show available versions while the selected archive loads.
 2. **Read the bytes.** [Catalog.cs](../src/Catalog.cs) uses NuGet.Protocol for service discovery. For a v3 flat container it builds the download URL from `PackageBaseAddress` and the known identity. This avoids a version-list converter that requires dynamic code under Native AOT. Local and other sources can use `FindPackageByIdResource`.
-3. **Check the archive.** The app limits archive reads to 128 MiB and checks the package ID and version against the selection. That check catches a wrong download. Publisher verification would require a separate signature check. [Archive.cs](../src/Archive.cs) uses NuGet.Packaging to read the manifest, target frameworks and files without executing package assemblies.
+3. **Check the archive.** The app limits archive reads to 128 MiB and checks the package ID and version against the selection. That check catches a wrong download. The inspector and publish review perform a separate signature check. [Archive.cs](../inspection/Archive.cs) uses NuGet.Packaging to read the manifest, target frameworks and files without executing package assemblies.
 4. **Render the document.** [ReadmeRenderer.cs](../src/ReadmeRenderer.cs) supplies the Markdown and a callback for package-relative images. [MarkdownView.cs](../markdown/MarkdownView.cs) parses it with Markdig and creates Avalonia controls. [RemoteImages.cs](../markdown/RemoteImages.cs) checks public HTTPS destinations at connection time when remote images are enabled. The renderer needs no feed credentials to resolve an embedded image.
+
+## Inspecting a package
+
+[Inspector](../src/Inspector.cs) builds the file tree from ZIP entry names and sizes. Selecting a file triggers its preview. Markdown goes through the same viewer as package READMEs. [AssemblyReport](../inspection/AssemblyReport.cs) reads PE and portable PDB metadata without loading the assembly into the runtime. It checks the symbol ID against the assembly before using a companion PDB.
+
+**Check health** runs [PackageHealth](../inspection/PackageHealth.cs) on demand. Publish review runs the same checks once per input before checking each destination. NuGet verifies package integrity and certificate trust. A deterministic marker records a build setting. Source Link coverage means recorded document paths have HTTPS mappings. Neither check rebuilds the project or retrieves source files.
+
+### Source and resource previews
+
+[BinaryBrowser](../inspection/BinaryBrowser.cs) reads members as a type is expanded. Embedded resources are returned as bytes. The viewer can render images, text or a hexadecimal sample, and save the complete resource up to 32 MiB. It never deserializes resource objects.
+
+For a NuGet.org assembly missing portable symbols, the inspector requests the matching symbol archive when opening the assembly or checking health. For local folders it checks for a companion file. An archive must match the package identity and a PDB must match its assembly. [SourceDocument](../inspection/SourceDocument.cs) maps document paths to URLs and reads embedded source without a network request.
+
+Selecting a source or choosing **Verify sources** authorizes retrieval. Public requests reuse the Markdown viewer’s HTTPS transport with public-address checks, timeouts and a 2 MiB limit. For private sources the user can opt into the feed’s connected account. [InspectorBrowsers](../src/InspectorBrowsers.cs) constructs a provider API request for a recognized commit URL and disables redirects on authenticated requests. Tokens remain with the connected GitLab server or GitHub API. A registry token may lack repository read permission.
+
+An exact hash match counts as verified. If changing only LF and CRLF produces a match, the inspector reports that separately. An unavailable file or unsupported checksum remains unverified.
+
+### Memory and extraction
+
+Local inspection reopens the file for each operation and checks its length and modification time. Publishing retains a byte snapshot so the reviewed bytes are the ones uploaded. Health analysis reuses a decompression buffer across binaries. The Windows startup probe supports an isolated inspector run with `NUGET_DESKTOP_MEMORY_PROBE=1` and `NUGET_INSPECT_PROBE` set to the absolute package path. Its samples cover startup, file tree, health and back navigation.
+
+[PackageFiles](../inspection/PackageFiles.cs) extracts folders into fresh directories, rejects unsafe paths and limits expanded output to 256 MiB. Binary previews are limited to 32 MiB each. Health analysis reports partial results when it reaches 256 binary entries or 128 MiB of binary input.
 
 ## Caching
 

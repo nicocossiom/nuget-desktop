@@ -13,7 +13,7 @@ using Svg.Skia;
 
 namespace NuGetDesktop.Markdown;
 
-internal static partial class VectorImages
+public static partial class VectorImages
 {
     internal readonly record struct RasterizedBitmap(Bitmap Bitmap, int Width, int Height, float Scale);
 
@@ -63,6 +63,8 @@ internal static partial class VectorImages
         }
         finally { Layout.Release(); }
     }
+
+    public static Bitmap PreviewSvg(byte[] data) => BadgeBitmap(data).Bitmap;
 
     internal static RasterizedBitmap BadgeBitmap(byte[] data)
     {

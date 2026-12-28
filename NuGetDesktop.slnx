@@ -1,4 +1,5 @@
 <Solution>
+  <Project Path="inspection/NuGetDesktop.Inspection.csproj" />
   <Folder Name="/markdown-preview/">
     <Project Path="markdown-preview/Markdown.Preview.csproj" />
   </Folder>

@@ -25,7 +25,8 @@ Both builds include the .NET runtime. On Windows, run the installer or extract t
 
 - **Find a package.** Open nuget.org and press **Ctrl+K**. Try `Tags:"logging"` or filter by target framework and package type. Open results in tabs to keep your place.
 - **Check an upgrade.** Select **Compare versions** to see changes to dependencies, frameworks, metadata and archive contents. The Versions tab shows vulnerability and deprecation information when the feed provides it.
-- **Inspect a build.** Drop a local `.nupkg` or `.snupkg` onto **Inspect packages** to explore its files before publishing.
+- **Inspect a build.** Drop a `.nupkg` and its matching `.snupkg` onto **Inspect packages**. Search and extract files, preview Markdown and images, and explore assembly metadata and portable symbols.
+- **Check package health.** Review signatures, metadata, deterministic build markers and Source Link coverage before publishing. Open **Sources** on a managed assembly to read embedded code or fetch a linked file. **Verify sources** compares file contents with compiler checksums and reports line-ending differences separately.
 - **Publish a batch.** Choose a destination, add packages and symbols, then review the resolved endpoints and version warnings. GitLab group feeds let you choose the destination project.
 
 | Package details | Framework compatibility |
