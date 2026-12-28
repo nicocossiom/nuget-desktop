@@ -12,6 +12,12 @@ internal partial class VaultJson : JsonSerializerContext { }
 
 internal static partial class BrowserVault
 {
+    [JSImport("globalThis.nugetVault.publicPreview")]
+    private static partial bool IsPublicPreview();
+
+    internal static readonly bool PublicPreview = IsPublicPreview();
+    internal const string PreviewNotice = "GitHub Pages supports anonymous feeds only. Use the desktop app for private feeds and connected accounts.";
+
     [JSImport("globalThis.nugetVault.save")]
     internal static partial Task<bool> Save(string id, string json);
 

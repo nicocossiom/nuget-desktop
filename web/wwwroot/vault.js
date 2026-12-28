@@ -7,10 +7,14 @@ const wakeKey = dbName + ".changed";
 let channel;
 try { channel = new BroadcastChannel(dbName); } catch { /* use storage events */ }
 
+function publicPreview() {
+    return location.hostname.replace(/\.$/, "").endsWith(".github.io");
+}
+
 function available() {
     // Separate project paths on a shared Pages host are not separate origins.
     return isSecureContext && crypto.subtle && globalThis.indexedDB &&
-        !location.hostname.endsWith(".github.io");
+        !publicPreview();
 }
 
 function open() {
@@ -88,4 +92,4 @@ function watch(refresh) {
     window.addEventListener("pageshow", event => { if (event.persisted) refresh(); });
 }
 
-export const vault = { save, forget, read, watch };
+export const vault = { publicPreview, save, forget, read, watch };

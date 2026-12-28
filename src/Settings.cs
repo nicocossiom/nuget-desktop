@@ -568,6 +568,15 @@ public sealed partial class Shell
             testConnection.IsVisible = auth.IsVisible = !Path.IsPathFullyQualified(url);
             replacing = forget = false;
             githubUser = old?.Address == url ? old.GitHubUser : null;
+#if BROWSER
+            if (BrowserVault.PublicPreview)
+            {
+                selection = FeedAuth.Anonymous;
+                change.IsVisible = false;
+                hint.Text = BrowserVault.PreviewNotice;
+                return;
+            }
+#endif
             selection = old?.Address == url ? old.Authentication : FeedAuth.Automatic;
             Render();
         }

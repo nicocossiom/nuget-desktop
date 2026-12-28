@@ -10,9 +10,15 @@ test("Chrome stores encrypted logins and notifies other tabs without sharing sec
     const browser = await chromium.launch({channel: "chrome", headless: true});
     try {
         const context = await browser.newContext();
-        await context.route("https://vault.test/**", route => route.request().url().endsWith("/vault.js")
+        await context.route(/^https:\/\/(vault\.test|example\.github\.io)\//, route => route.request().url().endsWith("/vault.js")
             ? route.fulfill({ path: fileURLToPath(new URL("./wwwroot/vault.js", import.meta.url)), contentType: "text/javascript" })
             : route.fulfill({ body: "<body></body>", contentType: "text/html" }));
+        const pages = await context.newPage();
+        await pages.goto("https://example.github.io/nuget-desktop/");
+        assert.deepEqual(await pages.evaluate(async () => {
+            const { vault } = await import("./vault.js");
+            return [vault.publicPreview(), await vault.save("test", "{}"), await vault.read()];
+        }), [true, false, ""]);
         const page = await context.newPage();
         const other = await context.newPage();
         for (const tab of [page, other]) {

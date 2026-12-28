@@ -153,6 +153,9 @@ public sealed partial class Shell
     Control GitLabSettings() => GitLabSettings(null, null);
     Control GitLabSettings(Uri? target, Action? connected)
     {
+#if BROWSER
+        if (BrowserVault.PublicPreview) return Card(Label(BrowserVault.PreviewNotice));
+#endif
         var url = new TextBox { Name = "GitLabServer", IsReadOnly = target != null, Text = target?.AbsoluteUri ?? reconnectServer?.AbsoluteUri ?? accounts.Keys.FirstOrDefault()?.AbsoluteUri ?? state.Sources.Select(GitLabRegistry.Server).FirstOrDefault(s => s != null)?.AbsoluteUri ?? "https://gitlab.com" };
         var pat = new TextBox { Name = "GitLabToken", PasswordChar = '•', PlaceholderText = L("Personal access token") };
         var list = Stack(10);

@@ -5,6 +5,7 @@
 <p align="center">Browse feeds, compare versions and publish NuGet packages from one desktop app.</p>
 <p align="center">
   <a href="https://github.com/nicocossiom/nuget-desktop/releases/latest"><strong>Download</strong></a> ·
+  <a href="https://nicocossiom.github.io/nuget-desktop/">Web preview</a> ·
   <a href="docs/architecture.md">Architecture</a> ·
   <a href="CONTRIBUTING.md">Contributing</a> ·
   <a href="LICENSE">MIT license</a>
