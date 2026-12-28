@@ -100,7 +100,7 @@ public sealed partial class Shell
         if (source != null)
         {
             var address = Label(source.Address, 13, "Muted");
-            if (!OperatingSystem.IsBrowser() && !source.Local && state.Sources.Contains(source))
+            if (!source.Local && state.Sources.Contains(source))
             {
                 var access = Button("Manage access", () => Edit(source, true));
                 access.Name = "FeedAccess";
@@ -375,7 +375,6 @@ public sealed partial class Shell
                     }
                     catch (Exception ex) when (!token.IsCancellationRequested)
                     {
-                        if (OperatingSystem.IsBrowser()) Console.Error.WriteLine(ex);
                         if (cachedRows.Count > 0)
                         {
                             found += cachedRows.Count;
@@ -396,7 +395,7 @@ public sealed partial class Shell
                                 reason = "The registry rejected browser sign-in. Check package permissions or use a personal access token in Settings → Integrations → GitLab.";
                         }
                         var message = Label($"{feed.Name}   ·   {reason}", 14, "Fail");
-                        errors.Children.Add(OperatingSystem.IsBrowser() || AuthenticationError(ex) == null && ex is not InvalidOperationException ? message :
+                        errors.Children.Add(AuthenticationError(ex) == null && ex is not InvalidOperationException ? message :
                             Columns("*,Auto", message, ActionButton("Manage access", Pencil, () => Edit(feed, true))));
                     }
                 }));
@@ -482,16 +481,7 @@ public sealed partial class Shell
             });
         });
         row.Name = "PackageResult";
-        row.PointerPressed += (_, e) =>
-        {
-            if (!e.GetCurrentPoint(row).Properties.IsMiddleButtonPressed) return;
-            e.Handled = true;
-#if BROWSER
-            OpenPackageTab(id.Id, id.Version.ToNormalizedString());
-#else
-            NewTab(() => Details(feed, id.Id, id.Version.ToNormalizedString(), feed.Name, () => Browse(feed)));
-#endif
-        };
+        PackageTabActions(row, feed, id.Id, id.Version.ToNormalizedString());
         Avalonia.Automation.AutomationProperties.SetName(row, $"{feed.Name} {id.Id} {id.Version}");
         row.HorizontalAlignment = HorizontalAlignment.Stretch;
         row.HorizontalContentAlignment = HorizontalAlignment.Stretch;
@@ -541,16 +531,7 @@ public sealed partial class Shell
                 if (!favorites && state.Visits.TryGetValue(VisitKey(item), out var visited)) title += $"    ·    {visited.LocalDateTime:g}";
                 var button = Button(title, () => Details(feed!, item.Id, item.Version, origin, () => Saved(favorites)));
                 button.Name = "SavedPackage";
-                button.PointerPressed += (_, e) =>
-                {
-                    if (feed == null || !e.GetCurrentPoint(button).Properties.IsMiddleButtonPressed) return;
-                    e.Handled = true;
-#if BROWSER
-                    OpenPackageTab(item.Id, item.Version);
-#else
-                    NewTab(() => Details(feed, item.Id, item.Version, feed.Name, () => Browse(feed)));
-#endif
-                };
+                if (feed != null) PackageTabActions(button, feed, item.Id, item.Version);
                 button.IsEnabled = feed != null;
                 results.Children.Add(button);
             }

@@ -545,21 +545,17 @@ public sealed partial class Shell
 
     void Choose() => Work("Choosing file", async token =>
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new() { AllowMultiple = !OperatingSystem.IsBrowser(), FileTypeFilter = [new("NuGet package") { Patterns = ["*.nupkg", "*.snupkg"] }] });
+        var files = await StorageProvider.OpenFilePickerAsync(new() { AllowMultiple = true, FileTypeFilter = [new("NuGet package") { Patterns = ["*.nupkg", "*.snupkg"] }] });
         token.ThrowIfCancellationRequested();
 #if BROWSER
-        if (files.FirstOrDefault() is { } selected)
+        if (files.Count == 0) return;
+        foreach (var file in files)
         {
-            await using var input = await selected.OpenReadAsync();
-            using var buffer = new MemoryStream();
-            var chunk = new byte[81920];
-            while (await input.ReadAsync(chunk, token) is int read && read > 0)
-            {
-                if (buffer.Length + read > Archive.MaxBytes) throw new InvalidDataException("Package exceeds 128 MiB.");
-                buffer.Write(chunk, 0, read);
-            }
-            Inspect(new Archive(buffer.ToArray(), selected.Name.EndsWith(".snupkg", StringComparison.OrdinalIgnoreCase)));
+            if (selectedFiles.Remove(file.Name, out var previous)) previous.Dispose();
+            selectedFiles[file.Name] = file;
         }
+        AddLocalPackages(files.Select(file => file.Name).ToArray());
+        if (files.Count == 1 && localPaths.Contains(files[0].Name)) Load(files[0].Name);
 #else
         var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToArray();
         if (paths.Length == 0) return;
@@ -599,21 +595,21 @@ public sealed partial class Shell
         var choose = ActionButton("Choose files…", Folder, () => Choose(), true);
         choose.HorizontalAlignment = HorizontalAlignment.Center;
         var prompt = Stack(9, Label(OperatingSystem.IsBrowser() ? "Inspect a package" : L("Drop packages here"), 19),
-            Label(OperatingSystem.IsBrowser() ? "Open a .nupkg or .snupkg locally in this tab." : "Select one or more .nupkg or .snupkg files to inspect.", 14, "Muted"), choose);
+            Label("Select one or more .nupkg or .snupkg files to inspect.", 14, "Muted"), choose);
         foreach (var child in prompt.Children) child.HorizontalAlignment = HorizontalAlignment.Center;
         prompt.Margin = new(0, 20);
         var zone = Card(prompt);
         zone.Name = "PackageDropZone";
         Add(zone);
         if (localPaths.Count == 0) return;
-        var clear = Button("Clear list", () => { localPaths.Clear(); LocalPackages(); });
+        var clear = Button("Clear list", () => { ClearSelectedFiles(); LocalPackages(); });
         clear.Name = "ClearLocal";
         Add(Columns("*,Auto", Label($"Files ({localPaths.Count})", 17), clear));
         foreach (var path in localPaths)
         {
             var inspect = ActionButton("Inspect", SearchIcon, () => Load(path));
             inspect.Name = "InspectLocal";
-            var remove = ActionButton("Remove", "M4,4 L16,16 M16,4 L4,16", () => { localPaths.Remove(path); LocalPackages(); });
+            var remove = ActionButton("Remove", "M4,4 L16,16 M16,4 L4,16", () => { RemoveSelectedFile(path); LocalPackages(); });
             remove.Name = "RemoveLocal";
             remove.Content = Glyph("M4,4 L16,16 M16,4 L4,16", "Muted");
             ToolTip.SetTip(remove, "Remove from list");
@@ -623,9 +619,31 @@ public sealed partial class Shell
         }
     }
 
+    void ClearSelectedFiles()
+    {
+        foreach (var path in localPaths.ToArray()) RemoveSelectedFile(path);
+    }
+
+    void RemoveSelectedFile(string path)
+    {
+        localPaths.Remove(path);
+#if BROWSER
+        if (selectedFiles.Remove(path, out var file)) file.Dispose();
+#endif
+    }
+
+    Task<Archive> ReadSelectedFile(string path, CancellationToken token)
+    {
+#if BROWSER
+        return ReadBrowserFile(selectedFiles[path], token);
+#else
+        return Task.Run(() => Archive.InspectFile(path), token);
+#endif
+    }
+
     void Load(string path) => Work("Reading package", async token =>
     {
-        var archive = await Task.Run(() => Archive.InspectFile(path), token);
+        var archive = await ReadSelectedFile(path, token);
         token.ThrowIfCancellationRequested();
         Inspect(archive,localPath: path);
     });

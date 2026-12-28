@@ -21,7 +21,6 @@ public sealed partial class MarkdownView : ContentControl
 {
     public static InlineCollection? HighlightFile(string path, string text, Color background)
     {
-        if (OperatingSystem.IsBrowser()) return null;
         var extension = System.IO.Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
         var language = extension switch
         {
@@ -477,7 +476,7 @@ public sealed partial class MarkdownView : ContentControl
             var fence = block as FencedCodeBlock;
             var info = fence?.Info;
             bool diagram = string.Equals(info, "mermaid", StringComparison.OrdinalIgnoreCase);
-            if (!OperatingSystem.IsBrowser() && !diagram && CodeHighlight.TryCreateInlines(value, info, CodeTheme) is { } highlighted)
+            if (!diagram && CodeHighlight.TryCreateInlines(value, info, CodeTheme) is { } highlighted)
                 text.Inlines = highlighted;
             else
                 text.Text = value;

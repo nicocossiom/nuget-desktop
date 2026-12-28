@@ -26,7 +26,7 @@ public sealed partial class Shell
 
         var sections = new (string Id, string Title, string Keywords, Func<Control> View)[]
         {
-            ("Appearance", "Appearance", "theme system dark light colors accent logo selection hardware acceleration graphics memory gpu adapter", AppearanceSettings),
+            ("Appearance", "Appearance", "tabs browser theme system dark light colors accent logo selection hardware acceleration graphics memory gpu adapter", AppearanceSettings),
             ("Sources", "Package sources", "remote local feeds group registry folder cache disk storage", SourceSettings),
             ("Integrations","Integrations","github gitlab sign in projects groups repositories token OAuth permissions",GitLabSettings),
             ("Shortcuts", "Keyboard shortcuts", "commands keys palette", ShortcutSettings),
@@ -92,8 +92,8 @@ public sealed partial class Shell
             NavigateUri = new Uri("https://creativecommons.org/licenses/by/2.0/")
         };
         return Stack(18, Row(icon, product),
-            Label("Browse NuGet feeds, compare versions and dependencies, inspect package files, and publish packages and symbols to your registries."),
-            SystemSettings(),
+            Label(OperatingSystem.IsBrowser() ? "Browse NuGet feeds, compare versions and dependencies, and inspect package files." : "Browse NuGet feeds, compare versions and dependencies, inspect package files, and publish packages and symbols to your registries."),
+            OperatingSystem.IsBrowser() ? Label("Web preview · Browser settings are stored on this device. Credentials expire when this tab reloads.") : SystemSettings(),
             Label(L("Attributions"), 18),
             Card(Stack(10, Label(L("App icon"), 16),
                 Label("Adapted from the NuGet logo by the NuGet team. The white symbol was incorporated into a blue folder."),
@@ -130,6 +130,16 @@ public sealed partial class Shell
         }
         accents.Content = AccentSettings(grid);
         var panel = Stack(16, LanguagePicker(), Card(Stack(12, Label(L("Theme"), 17), grid)), accents);
+#if BROWSER
+        var browserTabs = Switch("UseBrowserTabs", state.UseBrowserTabs, value =>
+        {
+            state.UseBrowserTabs = value;
+            Tabs();
+        });
+        AutomationProperties.SetName(browserTabs, L("Use browser tabs"));
+        panel.Children.Insert(1, Card(Columns("*,Auto", Stack(4, Label(L("Use browser tabs"), 17),
+            Label(L("Middle-click or choose Open in new tab to open a separate browser tab. App tabs share sign-ins. Existing tabs stay open."), 13, "Muted")), browserTabs)));
+#endif
         if (OperatingSystem.IsWindows())
         {
             var acceleration = Switch("HardwareAcceleration", state.HardwareAcceleration, value => state.HardwareAcceleration = value);
@@ -199,7 +209,7 @@ public sealed partial class Shell
     {
         var panel = Stack(16);
         var images = Switch("LoadRemoteImages", state.LoadRemoteImages, value => state.LoadRemoteImages = value);
-        panel.Children.Add(Card(Columns("*,Auto", Stack(4, Label(L("Remote package icons and README images"), 17),
+        panel.Children.Add(Card(Columns("*,Auto", Stack(4, Label(OperatingSystem.IsBrowser() ? "External package icons and README images" : L("Remote package icons and README images"), 17),
             Label(L("Load images from public HTTPS sites. These sites can see your IP address."), 13, "Muted")), images)));
         var cacheMessage = Label("Keep nuget.org packages for seven days and show recent results while refreshing. Up to 256 MiB.", 13, "Muted");
         async Task ClearCache()
@@ -220,7 +230,7 @@ public sealed partial class Shell
             state.DiskCache = otherFeeds.IsEnabled = value;
             if (!value) _ = ClearCache(); else ResetReads();
         });
-        panel.Children.Add(Card(Stack(12, Columns("*,Auto", Stack(4, Label(L("Package cache"), 17), cacheMessage), cacheToggle),
+        if (!OperatingSystem.IsBrowser()) panel.Children.Add(Card(Stack(12, Columns("*,Auto", Stack(4, Label(L("Package cache"), 17), cacheMessage), cacheToggle),
             Columns("*,Auto", Stack(4, Label(L("Cache other remote packages"), 15),
                 Label("Store opened packages, including private ones, unencrypted on this device for reuse for one hour. Feed access is checked first.", 13, "Muted")), otherFeeds),
             ActionButton("Clear cache", "M3,5 H17 M7,5 V2 H13 V5 M5,5 L6,18 H14 L15,5 M8,8 V15 M12,8 V15", async () => await ClearCache()))));
@@ -479,7 +489,7 @@ public sealed partial class Shell
     {
         Start(old == null ? "Add source" : "Edit source", "Settings");
         var name = new TextBox { Name = "SourceName", Text = old?.Name, PlaceholderText = "Source name" };
-        var address = new TextBox { Name = "SourceAddress", Text = old?.Address, PlaceholderText = "HTTPS v2 feed, v3 index or absolute folder path" };
+        var address = new TextBox { Name = "SourceAddress", Text = old?.Address, PlaceholderText = OperatingSystem.IsBrowser() ? "HTTPS NuGet v3 service index" : "HTTPS v2 feed, v3 index or absolute folder path" };
         var user = new TextBox { Name = "FeedUser", PlaceholderText = "Username" };
         var password = new TextBox { Name = "FeedSecret", PasswordChar = '•' };
         var remember = new CheckBox { Name = "RememberFeed", Content = L("Remember in ") + CredentialVault.Name };
@@ -505,10 +515,10 @@ public sealed partial class Shell
             change.IsVisible = !replacing;
             if (replacing)
             {
-                hint.Text = "Use the username and password or personal access token required by this feed.";
+                hint.Text = OperatingSystem.IsBrowser() ? "Credentials are held in memory until you reload or close this tab." : "Use the username and password or personal access token required by this feed.";
                 user.Text = sessions.GetValueOrDefault(Url())?.User ?? "";
                 password.PlaceholderText = "Password or personal access token";
-                remember.IsChecked = true;
+                remember.IsChecked = remember.IsVisible = !OperatingSystem.IsBrowser();
                 fields.Children.Add(user); fields.Children.Add(password); fields.Children.Add(remember);
                 fields.Children.Add(Button("Cancel change", () => { replacing = false; Render(); }));
                 return;
@@ -548,7 +558,7 @@ public sealed partial class Shell
             if (selection != FeedAuth.Anonymous) options.Children.Add(Button("Use anonymously", () => Select(FeedAuth.Anonymous)));
             fields.Children.Add(options);
             if (account != null) fields.Children.Add(Button("Manage GitLab account", () => OpenSettings("Integrations")));
-            fields.Children.Add(Label("Automatic access uses a connected GitLab account, then matching NuGet.Config credentials, then anonymous access. Changes apply when you save. Publishing keys are separate.", 12, "Muted"));
+            fields.Children.Add(Label(OperatingSystem.IsBrowser() ? "Automatic access uses a connected GitLab account or anonymous access. Credentials are only held in this tab." : "Automatic access uses a connected GitLab account, then matching NuGet.Config credentials, then anonymous access. Changes apply when you save. Publishing keys are separate.", 12, "Muted"));
         }
         change.Click += (_, _) => { manage = !manage; Render(); };
         var testConnection = ActionButton("Test connection", Connection, () => Apply(false));
@@ -620,7 +630,7 @@ public sealed partial class Shell
 
         var actions = Row(Button("Cancel", () => OpenSettings("Sources")),
             ActionButton("Save source", CheckMark, () => Apply(true), true));
-        Add(Card(Stack(8, Label("Source name", 14), name, Label("Service index or local folder", 14), address)),
+        Add(Card(Stack(8, Label("Source name", 14), name, Label(OperatingSystem.IsBrowser() ? "HTTPS v3 index · The feed must allow cross-origin requests (CORS)." : "Service index or local folder", 14), address)),
             auth, Columns("*,Auto", testConnection, actions));
         name.Focus();
     }

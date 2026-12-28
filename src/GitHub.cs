@@ -119,6 +119,11 @@ public sealed partial class Shell
         var token = new TextBox { Name = "GitHubToken", PasswordChar = '•', PlaceholderText = L("Classic personal access token") };
         var write = new CheckBox { Content = L("Request publishing access (write:packages)") };
         var remember = new CheckBox { Content = L("Remember in ") + CredentialVault.Name, IsChecked = true };
+        if (OperatingSystem.IsBrowser())
+        {
+            remember.IsChecked = false;
+            remember.IsVisible = write.IsVisible = false;
+        }
         var create = ActionButton("Create token", "M10,3 V17 M3,10 H17", () => Work("Opening GitHub", async _ =>
         {
             var scope = write.IsChecked == true ? "write:packages" : "read:packages";
@@ -128,6 +133,8 @@ public sealed partial class Shell
         var connect = ActionButton("Connect", PlugIcon, null, true);
         var form = Card(Stack(10, Columns("*,Auto", Row(GitHubMark(), Label("Connect GitHub.com", 18)), cancel),
             Label(L("Create a classic token in your browser with read:packages. For organizations using SSO, authorize the token there. Paste it below to verify its permissions."), 13, "Muted"),
+            new TextBlock { IsVisible = OperatingSystem.IsBrowser(), TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                Text = "Token stays in this tab. GitHub may allow account discovery but block NuGet registry requests through CORS." },
             write, create, token, remember, connect));
         form.IsVisible = false;
         gitLab.Click += (_, _) => { active?.Cancel(); form.IsVisible = false; token.Text = ""; };

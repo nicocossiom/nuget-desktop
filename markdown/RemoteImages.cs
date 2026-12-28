@@ -6,7 +6,7 @@ namespace NuGetDesktop.Markdown;
 public static class RemoteImages
 {
     static readonly SemaphoreSlim Slots = new(4);
-    static readonly HttpClient Client = new(new SocketsHttpHandler
+    static readonly HttpClient Client = new(OperatingSystem.IsBrowser() ? new HttpClientHandler { AllowAutoRedirect = false } : new SocketsHttpHandler
     {
         UseCookies = false,
         UseProxy = false,

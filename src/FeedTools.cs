@@ -66,9 +66,9 @@ public sealed partial class Shell
             item.Click += (_, _) => run();
             menu.Items.Add(item);
         }
-        Item("Open in new tab", () => NewTab(() => Browse(feed)));
+        Item("Open in new tab", () => OpenInTab(feed));
         if (!feed.Local && Portable(feed)) Item("Open in browser", () => Work("Opening source", async _ => await Launcher.LaunchUriAsync(new Uri(feed.Address))));
-        if (!feed.Local && !feed.GitLabGroup) Item("Manage listing…", () => Listing(feed));
+        if (!OperatingSystem.IsBrowser() && !feed.Local && !feed.GitLabGroup) Item("Manage listing…", () => Listing(feed));
         Item("Edit source", () => Edit(feed));
         Item("Appearance and cache", () => FeedOptions(feed));
         void Move(Feed source, int index)
@@ -84,9 +84,10 @@ public sealed partial class Shell
         button.AddHandler(PointerPressedEvent, (_,e) =>
         {
             var p = e.GetCurrentPoint(button);
-            if (p.Properties.IsMiddleButtonPressed) { NewTab(() => Browse(feed)); e.Handled = true; }
+            if (p.Properties.IsMiddleButtonPressed) { OpenInTab(feed); e.Handled = true; }
             start = p.Properties.IsLeftButtonPressed ? e : null;
         }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+        if (OperatingSystem.IsBrowser()) return;
         button.AddHandler(PointerReleasedEvent, (_,_) => start = null, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         button.PointerMoved += async (_,e) =>
         {
@@ -133,6 +134,7 @@ public sealed partial class Shell
             state.FeedTints[feed.Address] = hex;
             Save(); Navigation();
         },true)));
+        if (OperatingSystem.IsBrowser()) return;
         var usage = Label("Calculating…");
         void Measure(bool clear) => Work("Checking cache", async ct =>
         {

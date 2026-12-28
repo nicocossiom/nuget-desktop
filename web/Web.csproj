@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <DefineConstants>$(DefineConstants);BROWSER</DefineConstants>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
     <InvariantGlobalization>true</InvariantGlobalization>
     <WasmBuildNative>true</WasmBuildNative>
     <WasmNativeStrip>true</WasmNativeStrip>
@@ -13,7 +14,7 @@
     <TrimMode>partial</TrimMode>
   </PropertyGroup>
   <ItemGroup>
-    <TrimmableAssembly Include="NuGetDesktop;NuGetDesktop.Markdown;NuGetDesktop.Inspection;TextMateSharp;TextMateSharp.Grammars" />
+    <TrimmableAssembly Include="NuGetDesktop;NuGetDesktop.Markdown;NuGetDesktop.Inspection" />
     <Compile Include="../src/*.cs" Exclude="../src/StartupProbe.cs;../src/RegistryProbe.cs;../src/TitleBar.cs" />
     <AvaloniaXaml Include="../src/*.axaml" Link="%(Filename)%(Extension)" />
     <AvaloniaResource Include="../src/Assets/NuGetDesktop.png" Link="Assets/NuGetDesktop.png" />

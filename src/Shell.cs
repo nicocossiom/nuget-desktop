@@ -342,7 +342,7 @@ public sealed partial class Shell : Window
             button.FontWeight = selected ? FontWeight.SemiBold : FontWeight.Normal;
             if (feed != null)
             {
-                if (!OperatingSystem.IsBrowser()) FeedActions(button, feed);
+                FeedActions(button, feed);
                 if (!feed.Local)
                 {
                     var dot = new Border { Name = "FeedHealth", Width = 7, Height = 7, Margin = new(9, 0, 0, 0), CornerRadius = new(4), Background = Brush("Line") };
@@ -405,10 +405,9 @@ public sealed partial class Shell : Window
             Sources("LOCAL", state.Sources.Where(f => f.Local), state.LocalCollapsed, x => state.LocalCollapsed = x);
         }
         else Sources("SOURCES", state.Sources, false, _ => { });
-        if (OperatingSystem.IsBrowser()) return;
         Item("Add source", PageSymbol("Add source"), () => Edit(null));
         commands.Add(("Open local package…", () => Choose()));
-        if (uploadTarget is { } target) commands.Add(($"Publish to {target.Name}…", () => ShowPublish(target)));
+        if (!OperatingSystem.IsBrowser() && uploadTarget is { } target) commands.Add(($"Publish to {target.Name}…", () => ShowPublish(target)));
         footer.Children.Add(new Border { Height = 1, Margin = new(10, 12), Background = Brush("Line") });
         Item("Settings", PageSymbol("Settings"), SettingsPage, group: footer);
     }
@@ -418,6 +417,7 @@ public sealed partial class Shell : Window
     ReadCache reads = new();
     async Task ForgetPrivateCache()
     {
+        if (OperatingSystem.IsBrowser()) { ResetReads(); return; }
         var clearing = disk.Clear(otherOnly: true);
         ResetReads();
         try { await clearing; }
@@ -463,9 +463,12 @@ public sealed partial class Shell : Window
 
     void Save()
     {
-        if (OperatingSystem.IsBrowser()) return;
+#if BROWSER
+        if (!BrowserPreferences.Save(state)) status.Text = "Browser storage unavailable. Changes apply in this tab only.";
+#else
         try { state.Save(); }
         catch { status.Text = "Could not save preferences. Check access to local app data."; }
+#endif
     }
 
     async void Work(string message, Func<CancellationToken, Task> action)
@@ -487,7 +490,6 @@ public sealed partial class Shell : Window
 #if STARTUP_PROBE
             if (Environment.GetCommandLineArgs().Contains("--startup-probe")) Console.Error.WriteLine(ex);
 #endif
-            if (OperatingSystem.IsBrowser() && ex is not OperationCanceledException) Console.Error.WriteLine(ex.ToString());
             if (active == operation) status.Text = Error(ex);
 #if AUTOMATION
             if (ex is not OperationCanceledException)
@@ -513,6 +515,9 @@ public sealed partial class Shell : Window
 
     static string Error(Exception ex) => AuthenticationError(ex) ?? ex switch
     {
+        OperationCanceledException when OperatingSystem.IsBrowser() => "Cancelled or timed out.",
+        HttpRequestException { StatusCode: null } when OperatingSystem.IsBrowser() =>
+            "Could not reach the server. Check your connection and whether the server allows requests from this site (CORS).",
         OperationCanceledException => "Cancelled or timed out. Check the destination before retrying a publish.",
         DirectoryNotFoundException => "Source folder unavailable. Check its path and permissions.",
         UnauthorizedAccessException => "Access denied. Check file permissions.",

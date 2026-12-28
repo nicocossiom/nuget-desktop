@@ -41,7 +41,7 @@ public sealed class Catalog(Feed feed, SessionLogin? login = null, PackageSource
         // Avoid desktop providers that initialize NuGet.Config, proxy, plugin and credential services.
         return new SourceRepository(source, new INuGetResourceProvider[]
         {
-            new BrowserHttpProvider(), new HttpSourceResourceProvider(), new ServiceIndexResourceV3Provider(),
+            new BrowserHttpProvider(new Uri(feed.Address), login), new HttpSourceResourceProvider(), new ServiceIndexResourceV3Provider(),
             new RawSearchResourceV3Provider(), new PackageSearchResourceV3Provider(),
             new RegistrationResourceV3Provider(), new PackageMetadataResourceV3Provider(),
             new ReportAbuseResourceV3Provider(), new PackageDetailsUriResourceV3Provider(),

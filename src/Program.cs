@@ -106,9 +106,7 @@ public sealed partial class App : Application
 #if BROWSER
         if (ApplicationLifetime is ISingleViewApplicationLifetime browser)
         {
-            var feed = new Feed("nuget.org", "https://api.nuget.org/v3/index.json") { Authentication = FeedAuth.Anonymous };
-            var state = new Preferences { DiskCache = false, LoadRemoteImages = false, Sources = [feed] };
-            state.FeedSymbols[feed.Address] = "Package";
+            var state = BrowserPreferences.Load();
             Themes.Apply(this, state.Theme, state.Accent, state.AccentSelection);
             browser.MainView = new Shell(state, "");
         }

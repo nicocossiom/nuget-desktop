@@ -1,7 +1,19 @@
+import { preferences } from "./preferences.js";
 import { dotnet } from "./_framework/dotnet.js";
 
+const store = preferences("NuGetDesktop:" + location.pathname + ":v1");
+globalThis.nugetLoad = store.load;
+globalThis.nugetSave = store.save;
 globalThis.nugetRoute = () => location.hash.slice(1);
-globalThis.nugetOpen = (id, version) => window.open("#" + id + "/" + version, "_blank", "noopener");
+globalThis.nugetOpen = (address, id, version) => {
+    const source = id && address === "https://api.nuget.org/v3/index.json" ? "" : "/" + encodeURIComponent(address);
+    window.open("#" + id + "/" + version + source, "_blank", "noopener");
+};
+
+// Avalonia handles context menus and middle clicks inside its canvas.
+const app = document.getElementById("app");
+app.addEventListener("contextmenu", event => event.preventDefault());
+app.addEventListener("mousedown", event => { if (event.button === 1) event.preventDefault(); });
 
 const loading = document.getElementById("loading");
 try {

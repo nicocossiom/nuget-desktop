@@ -88,9 +88,47 @@ public sealed partial class Shell
         restoring = true;
         try { Current.History[next].Open(); } finally { restoring = false; Tabs(); }
     }
+    StackPanel TitleIdentity(Image icon)
+    {
+        var title = Label("NuGet Desktop", 14);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        title.FontWeight = FontWeight.SemiBold;
+        title.IsHitTestVisible = false;
+        return Row(icon, sidebarToggle, title);
+    }
+
+    void OpenInTab(Feed feed, string? id = null, string? version = null)
+    {
+#if BROWSER
+        if (state.UseBrowserTabs)
+        {
+            OpenPackageTab(feed.Address, id ?? "", version ?? "");
+            return;
+        }
+#endif
+        NewTab(() =>
+        {
+            if (id == null) Browse(feed);
+            else Details(feed, id, version, feed.Name, () => Browse(feed));
+        });
+    }
+
+    void PackageTabActions(Button button, Feed feed, string id, string version)
+    {
+        void Open() => OpenInTab(feed, id, version);
+        var open = new MenuItem { Header = L("Open in new tab") };
+        open.Click += (_, _) => Open();
+        button.ContextMenu = new ContextMenu { Items = { open } };
+        button.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(button).Properties.IsMiddleButtonPressed) return;
+            e.Handled = true;
+            Open();
+        };
+    }
+
     void NewTab(Action? open = null)
     {
-        if (OperatingSystem.IsBrowser()) { open?.Invoke(); return; }
         documents.Add(new());
         selectedDocument = documents.Count - 1;
         if (open != null) open(); else { ShowSearch(new(null, "", Landing:true)); searchInput?.Focus(); }
@@ -131,7 +169,10 @@ public sealed partial class Shell
 
     void Tabs()
     {
-        if (OperatingSystem.IsBrowser()) { UpdateArrows(); return; }
+#if BROWSER
+        // Keep existing documents reachable when the user changes the preference.
+        tabHost.IsVisible = !state.UseBrowserTabs || documents.Count > 1;
+#endif
         syncingTabs = true;
         try
         {
@@ -155,6 +196,10 @@ public sealed partial class Shell
                         e.Handled = true;
                         CloseTab(slot);
                     }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+                    var closeItem = new MenuItem { Header = L("Close tab") };
+                    closeItem.Click += (_, _) => CloseTab(slot);
+                    item.ContextMenu = new ContextMenu { Items = { closeItem } };
+                    item.ContextMenu.Opening += (_, _) => closeItem.IsEnabled = documents.Count > 1;
                     strip.Items.Add(item);
                 }
                 var tab = (TabStripItem)strip.Items[i]!;

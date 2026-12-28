@@ -23,7 +23,7 @@ public sealed partial class Shell
         WindowDecorations = WindowDecorations.BorderOnly;
         ExtendClientAreaTitleBarHeightHint = 44;
         titleIcon = new Image { Width = 28, Height = 28, Source = appIcon };
-        var identity = Row(titleIcon, sidebarToggle);
+        var identity = TitleIdentity(titleIcon);
         identity.Margin = new(mac ? 8 : 14, 0, 10, 0);
         identity.VerticalAlignment = VerticalAlignment.Center;
         titleIcon.IsHitTestVisible = false;

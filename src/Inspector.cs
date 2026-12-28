@@ -46,13 +46,13 @@ public sealed partial class Shell
         string? symbolNote = null;
         async Task<Archive?> Symbols(CancellationToken ct)
         {
-            if (OperatingSystem.IsBrowser() || package.Symbols || attempted) return companion;
+            if (package.Symbols || attempted || OperatingSystem.IsBrowser() && companionPath == null) return companion;
             bool remote = origin?.Address.Equals("https://api.nuget.org/v3/index.json", StringComparison.OrdinalIgnoreCase) == true;
-            if (!remote && !File.Exists(companionPath)) return null;
+            if (!OperatingSystem.IsBrowser() && !remote && !File.Exists(companionPath)) return null;
             try
             {
                 companion = companionPath == null ? await Task.Run(() => LoadSymbols(package, null, ct), ct)
-                    : await Task.Run(() => Archive.InspectFile(companionPath), ct);
+                    : await ReadSelectedFile(companionPath, ct);
                 if (!companion.Identity.Equals(package.Identity)) { companion = null; throw new InvalidDataException(); }
                 symbolNote = null;
                 attempted = true;

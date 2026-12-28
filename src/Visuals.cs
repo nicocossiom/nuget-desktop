@@ -125,8 +125,7 @@ public sealed partial class Shell
             {
                 if (publicOnly)
                 {
-                    if (!OperatingSystem.IsBrowser()) return await Markdown.RemoteImages.Fetch(uri, ct).ConfigureAwait(false);
-                    if (uri.Host != "api.nuget.org" || !uri.IsDefaultPort) return null;
+                    return await Markdown.RemoteImages.Fetch(uri, ct).ConfigureAwait(false);
                 }
                 using var request = new HttpRequestMessage(HttpMethod.Get, uri);
                 if (bearer != null) request.Headers.Authorization = new("Bearer", bearer);
@@ -184,7 +183,7 @@ public sealed partial class Shell
     {
         var ct = lifetime.Token;
         try { await iconSlots.WaitAsync(ct); } catch (OperationCanceledException) { return null; }
-        try { return await FetchIcon(uri, ct: ct, cache: state.DiskCache && state.CacheOtherFeeds ? disk : null, publicOnly: true); }
+        try { return await FetchIcon(uri, ct: ct, cache: state.DiskCache && state.CacheOtherFeeds ? disk : null, publicOnly: !OperatingSystem.IsBrowser() || uri.Host != "api.nuget.org" || !uri.IsDefaultPort); }
         finally { iconSlots.Release(); }
     }
 
@@ -199,7 +198,8 @@ public sealed partial class Shell
             Child = Glyph(Cube, "Accent", 32),
             VerticalAlignment = VerticalAlignment.Top
         };
-        if ((state.LoadRemoteImages || OperatingSystem.IsBrowser()) && iconUrl is { IsAbsoluteUri: true, Scheme: "https", UserInfo: "" } uri)
+        if (iconUrl is { IsAbsoluteUri: true, Scheme: "https", UserInfo: "" } uri &&
+            (state.LoadRemoteImages || OperatingSystem.IsBrowser() && uri.Host == "api.nuget.org" && uri.IsDefaultPort))
         {
             mark.AttachedToVisualTree += (_, _) =>
             {

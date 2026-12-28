@@ -160,6 +160,11 @@ public sealed partial class Shell
         var group = Stack(10);
         var remember = new CheckBox { Name = "RememberGitLab", Content = L("Remember in ") + CredentialVault.Name, IsChecked = true };
         var automatic = new CheckBox { Name = "AutomaticRotation", Content = L("Automatically renew this dedicated token"), IsChecked = true };
+        if (OperatingSystem.IsBrowser())
+        {
+            remember.IsChecked = automatic.IsChecked = false;
+            remember.IsVisible = automatic.IsVisible = false;
+        }
         remember.IsCheckedChanged += (_, _) => automatic.IsEnabled = remember.IsChecked == true;
         void Reconnect(Uri server)
         {
@@ -195,8 +200,8 @@ public sealed partial class Shell
                 var next = new GitAccount(user.GetProperty("username").GetString()!, token, null, "");
                 try
                 {
-                    next.Info = await RotationPlan.Inspect(GitLabRegistry.Http, server, token, ct);
-                    if (renew && next.Info.Days >= 2) next.Plan = next.Info;
+                    if (!OperatingSystem.IsBrowser()) next.Info = await RotationPlan.Inspect(GitLabRegistry.Http, server, token, ct);
+                    if (renew && next.Info?.Days >= 2) next.Plan = next.Info;
                 }
                 catch (Exception) when (!ct.IsCancellationRequested)
                 {
@@ -247,11 +252,14 @@ public sealed partial class Shell
                         await ForgetPrivateCache();
                     }
                     finally { account.Refresh.Release(); IsEnabled = true; }
-                })), RotationSettings(server, account, () => Reconnect(server)), GroupRecommendations(server, account, signedIn == server), RegistryBrowser(server))));
+                })), OperatingSystem.IsBrowser() ? new Border() : RotationSettings(server, account, () => Reconnect(server)), GroupRecommendations(server, account, !OperatingSystem.IsBrowser() && signedIn == server), RegistryBrowser(server))));
             }
         }
         if (target == null) Draw();
-        var methods = Stack(10,
+        var methods = OperatingSystem.IsBrowser()
+            ? Stack(10, Label("Use a personal access token with read_api access. The token stays in this tab. Your server must allow cross-origin API and registry requests.", 13, "Muted"),
+                pat, ActionButton("Connect", PlugIcon, Connect, true))
+            : Stack(10,
             Label(L("Create a dedicated personal access token with the api scope. This grants broad read and write access, including publishing. Choose a legacy token and the latest expiration date GitLab allows."), 13, "Muted"),
             ActionButton("Create token", "M10,3 V17 M3,10 H17", Open), pat, remember, automatic,
             Label(L("Renewal runs only while the app is open. It invalidates copies in scripts and on other devices. Matching encrypted Windows user NuGet.Config entries are updated on renewal or reconnect."), 12, "Muted"),

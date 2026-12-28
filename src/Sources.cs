@@ -22,6 +22,8 @@ public record Feed(string Name, string Address, bool Enabled = true)
         name = name.Trim();
         address = address.Trim();
         if (name.Length == 0) throw new ArgumentException("Enter a source name.");
+        if (OperatingSystem.IsBrowser() && Path.IsPathFullyQualified(address))
+            throw new ArgumentException("Browser feeds require an HTTPS NuGet v3 service index.");
         if (Path.IsPathFullyQualified(address)) address = Path.GetFullPath(address);
         else if (!Uri.TryCreate(address, UriKind.Absolute, out var url) ||
                  url.Scheme != "https" || url.UserInfo + url.Query + url.Fragment != "")
@@ -41,6 +43,7 @@ public sealed class Preferences
     public int? WindowX { get; set; }
     public int WindowY { get; set; }
     public double SidebarWidth { get; set; } = 226;
+    public bool UseBrowserTabs { get; set; }
     public bool HideSidebar { get; set; }
     public Dictionary<string,string> FeedSymbols { get; set; } = [];
     public Dictionary<string,string> FeedTints { get; set; } = [];
