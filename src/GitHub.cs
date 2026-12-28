@@ -118,12 +118,8 @@ public sealed partial class Shell
         var toggle = Button("", null);
         var token = new TextBox { Name = "GitHubToken", PasswordChar = '•', PlaceholderText = L("Classic personal access token") };
         var write = new CheckBox { Content = L("Request publishing access (write:packages)") };
-        var remember = new CheckBox { Content = L("Remember in ") + CredentialVault.Name, IsChecked = true };
-        if (OperatingSystem.IsBrowser())
-        {
-            remember.IsChecked = false;
-            remember.IsVisible = write.IsVisible = false;
-        }
+        var remember = new CheckBox { Content = RememberLabel, IsChecked = true };
+        if (OperatingSystem.IsBrowser()) write.IsVisible = false;
         var create = ActionButton("Create token", "M10,3 V17 M3,10 H17", () => Work("Opening GitHub", async _ =>
         {
             var scope = write.IsChecked == true ? "write:packages" : "read:packages";
@@ -134,7 +130,7 @@ public sealed partial class Shell
         var form = Card(Stack(10, Columns("*,Auto", Row(GitHubMark(), Label("Connect GitHub.com", 18)), cancel),
             Label(L("Create a classic token in your browser with read:packages. For organizations using SSO, authorize the token there. Paste it below to verify its permissions."), 13, "Muted"),
             new TextBlock { IsVisible = OperatingSystem.IsBrowser(), TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                Text = "Token stays in this tab. GitHub may allow account discovery but block NuGet registry requests through CORS." },
+                Text = "GitHub may allow account discovery but block NuGet registry requests through CORS." },
             write, create, token, remember, connect));
         form.IsVisible = false;
         gitLab.Click += (_, _) => { active?.Cancel(); form.IsVisible = false; token.Text = ""; };
@@ -150,9 +146,14 @@ public sealed partial class Shell
             if (prior != null) profile = profile with { User = prior.User };
             var login = new SessionLogin(profile.User, secret);
             bool persist = remember.IsChecked == true;
-            if (persist && !await Task.Run(() => vault.Store("github", profile.User, login)))
-                throw new InvalidOperationException("Secure storage unavailable. Uncheck Remember to connect for this session.");
-            if (!persist && prior != null && !await Task.Run(() => vault.Forget("github", prior.User)))
+            if (persist && !await StoreLogin("github", profile.User, login, profile))
+            {
+                if (!OperatingSystem.IsBrowser() || prior != null)
+                    throw new InvalidOperationException("Secure storage unavailable. Uncheck Remember to connect for this session.");
+                persist = false;
+                status.Text = "Browser vault unavailable. Using this tab only.";
+            }
+            if (!persist && prior != null && !await ForgetLogin("github", prior.User))
                 throw new InvalidOperationException("Could not remove the previous saved credential.");
             if (prior != null) state.RememberedGitHub.Remove(prior);
             if (persist) state.RememberedGitHub.Add(profile);
@@ -178,7 +179,7 @@ public sealed partial class Shell
                 var saved = state.RememberedGitHub.Contains(profile);
                 var signOut = Button("Sign out", () => Work("Signing out", async _ =>
                 {
-                    if (saved && !await Task.Run(() => vault.Forget("github", user))) throw new InvalidOperationException("Could not remove the saved credential.");
+                    if (saved && !await ForgetLogin("github", user)) throw new InvalidOperationException("Could not remove the saved credential.");
                     github.Remove(user);
                     state.RememberedGitHub.Remove(profile);
                     Save(); Draw();

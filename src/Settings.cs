@@ -93,7 +93,7 @@ public sealed partial class Shell
         };
         return Stack(18, Row(icon, product),
             Label(OperatingSystem.IsBrowser() ? "Browse NuGet feeds, compare versions and dependencies, and inspect package files." : "Browse NuGet feeds, compare versions and dependencies, inspect package files, and publish packages and symbols to your registries."),
-            OperatingSystem.IsBrowser() ? Label("Web preview · Browser settings are stored on this device. Credentials expire when this tab reloads.") : SystemSettings(),
+            OperatingSystem.IsBrowser() ? Label("Web preview · Browser settings are stored on this device. Uncheck Remember on this device for a tab-only session.") : SystemSettings(),
             Label(L("Attributions"), 18),
             Card(Stack(10, Label(L("App icon"), 16),
                 Label("Adapted from the NuGet logo by the NuGet team. The white symbol was incorporated into a blue folder."),
@@ -492,7 +492,7 @@ public sealed partial class Shell
         var address = new TextBox { Name = "SourceAddress", Text = old?.Address, PlaceholderText = OperatingSystem.IsBrowser() ? "HTTPS NuGet v3 service index" : "HTTPS v2 feed, v3 index or absolute folder path" };
         var user = new TextBox { Name = "FeedUser", PlaceholderText = "Username" };
         var password = new TextBox { Name = "FeedSecret", PasswordChar = '•' };
-        var remember = new CheckBox { Name = "RememberFeed", Content = L("Remember in ") + CredentialVault.Name };
+        var remember = new CheckBox { Name = "RememberFeed", Content = RememberLabel };
         var hint = Label("", 13, "Muted");
         var fields = Stack(8);
         var change = Button("Manage access", null);
@@ -515,10 +515,10 @@ public sealed partial class Shell
             change.IsVisible = !replacing;
             if (replacing)
             {
-                hint.Text = OperatingSystem.IsBrowser() ? "Credentials are held in memory until you reload or close this tab." : "Use the username and password or personal access token required by this feed.";
+                hint.Text = OperatingSystem.IsBrowser() ? "Use a password or access token. Uncheck Remember on a shared device." : "Use the username and password or personal access token required by this feed.";
                 user.Text = sessions.GetValueOrDefault(Url())?.User ?? "";
                 password.PlaceholderText = "Password or personal access token";
-                remember.IsChecked = remember.IsVisible = !OperatingSystem.IsBrowser();
+                remember.IsChecked = true;
                 fields.Children.Add(user); fields.Children.Add(password); fields.Children.Add(remember);
                 fields.Children.Add(Button("Cancel change", () => { replacing = false; Render(); }));
                 return;
@@ -558,7 +558,7 @@ public sealed partial class Shell
             if (selection != FeedAuth.Anonymous) options.Children.Add(Button("Use anonymously", () => Select(FeedAuth.Anonymous)));
             fields.Children.Add(options);
             if (account != null) fields.Children.Add(Button("Manage GitLab account", () => OpenSettings("Integrations")));
-            fields.Children.Add(Label(OperatingSystem.IsBrowser() ? "Automatic access uses a connected GitLab account or anonymous access. Credentials are only held in this tab." : "Automatic access uses a connected GitLab account, then matching NuGet.Config credentials, then anonymous access. Changes apply when you save. Publishing keys are separate.", 12, "Muted"));
+            fields.Children.Add(Label(OperatingSystem.IsBrowser() ? "Automatic access uses a connected GitLab account or anonymous access. Saved connections are shared by tabs on this site." : "Automatic access uses a connected GitLab account, then matching NuGet.Config credentials, then anonymous access. Changes apply when you save. Publishing keys are separate.", 12, "Muted"));
         }
         change.Click += (_, _) => { manage = !manage; Render(); };
         var testConnection = ActionButton("Test connection", Connection, () => Apply(false));
@@ -600,13 +600,13 @@ public sealed partial class Shell
                 IsEnabled = false;
                 if (old != null && (old.Address != feed.Address || forget || replacing && remember.IsChecked != true))
                 {
-                    if (old.Authentication is (FeedAuth.Basic or FeedAuth.Token) && old.RememberLogin != false && !await Task.Run(() => vault.Forget("feed", old.Address))) throw new InvalidOperationException("Could not remove the saved feed credential.");
+                    if (old.Authentication is (FeedAuth.Basic or FeedAuth.Token) && old.RememberLogin != false && !await ForgetLogin("feed", old.Address)) throw new InvalidOperationException("Could not remove the saved feed credential.");
                     remembered.Remove(old.Address);
                 }
                 bool failed = false;
                 if (login != null && replacing && remember.IsChecked == true)
                 {
-                    if (await Task.Run(() => vault.Store("feed", feed.Address, login))) remembered.Add(feed.Address);
+                    if (await StoreLogin("feed", feed.Address, login)) remembered.Add(feed.Address);
                     else if (remembered.Contains(feed.Address) || old?.Address == feed.Address && old.RememberLogin == true) throw new InvalidOperationException("Unable to replace the saved credential. The previous login is unchanged.");
                     else failed = true;
                 }

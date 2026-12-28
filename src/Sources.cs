@@ -49,7 +49,13 @@ public sealed class Preferences
     public Dictionary<string,string> FeedTints { get; set; } = [];
     public Dictionary<string, string> CustomAccents { get; set; } = [];
     public Dictionary<string, string> OAuthClients { get; set; } = [];
+#if BROWSER
+    [System.Text.Json.Serialization.JsonIgnore]
+#endif
     public List<GitHubProfile> RememberedGitHub { get; set; } = [];
+#if BROWSER
+    [System.Text.Json.Serialization.JsonIgnore]
+#endif
     public List<string> RememberedGitLab { get; set; } = [];
     public int PageSize { get; set; } = 25;
     public bool Paginated { get; set; }

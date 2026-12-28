@@ -84,13 +84,20 @@ public sealed partial class Shell
     async Task StoreGit(Uri server, GitAccount account, bool remember)
     {
         var address = server.AbsoluteUri;
+#if BROWSER
+        var stored = remember && await StoreLogin("gitlab", address, new SessionLogin(account.User, account.Token));
+        if (remember && !stored && state.RememberedGitLab.Contains(address))
+            throw new InvalidOperationException("Unable to replace the saved credential. The previous login is unchanged.");
+        if (stored)
+#else
         if (remember && await Task.Run(() => vault.Store("gitlab", address, new SavedGit(account.User, account.Session == null ? account.Token : "", account.Session, account.Client, account.Plan, account.Info, account.LastRotation))))
+#endif
         {
             if (!state.RememberedGitLab.Contains(address)) state.RememberedGitLab.Add(address);
         }
         else
         {
-            if (state.RememberedGitLab.Contains(address) && !await Task.Run(() => vault.Forget("gitlab", address))) throw new InvalidOperationException("Could not remove the previous GitLab credential.");
+            if (state.RememberedGitLab.Contains(address) && !await ForgetLogin("gitlab", address)) throw new InvalidOperationException("Could not remove the previous GitLab credential.");
             state.RememberedGitLab.Remove(address);
             if (remember) status.Text = CredentialVault.Name + " unavailable. Using this session only.";
         }
@@ -158,12 +165,12 @@ public sealed partial class Shell
             chevron.Child = Glyph(expanded ? "M4,7 L10,13 16,7" : "M7,4 L13,10 7,16");
         }
         var group = Stack(10);
-        var remember = new CheckBox { Name = "RememberGitLab", Content = L("Remember in ") + CredentialVault.Name, IsChecked = true };
+        var remember = new CheckBox { Name = "RememberGitLab", Content = RememberLabel, IsChecked = true };
         var automatic = new CheckBox { Name = "AutomaticRotation", Content = L("Automatically renew this dedicated token"), IsChecked = true };
         if (OperatingSystem.IsBrowser())
         {
-            remember.IsChecked = automatic.IsChecked = false;
-            remember.IsVisible = automatic.IsVisible = false;
+            automatic.IsChecked = false;
+            automatic.IsVisible = false;
         }
         remember.IsCheckedChanged += (_, _) => automatic.IsEnabled = remember.IsChecked == true;
         void Reconnect(Uri server)
@@ -247,7 +254,7 @@ public sealed partial class Shell
                     await account.Refresh.WaitAsync();
                     try
                     {
-                        if (state.RememberedGitLab.Contains(server.AbsoluteUri) && !await Task.Run(() => vault.Forget("gitlab", server.AbsoluteUri))) { status.Text = "Could not remove the saved GitLab credential."; return; }
+                        if (state.RememberedGitLab.Contains(server.AbsoluteUri) && !await ForgetLogin("gitlab", server.AbsoluteUri)) { status.Text = "Could not remove the saved GitLab credential."; return; }
                         state.RememberedGitLab.Remove(server.AbsoluteUri); accounts.Remove(server); Navigation(); RefreshNotices(); Save(); Draw();
                         await ForgetPrivateCache();
                     }
@@ -257,8 +264,8 @@ public sealed partial class Shell
         }
         if (target == null) Draw();
         var methods = OperatingSystem.IsBrowser()
-            ? Stack(10, Label("Use a personal access token with read_api access. The token stays in this tab. Your server must allow cross-origin API and registry requests.", 13, "Muted"),
-                pat, ActionButton("Connect", PlugIcon, Connect, true))
+            ? Stack(10, Label("Use a personal access token with read_api access. Your server must allow cross-origin API and registry requests.", 13, "Muted"),
+                pat, remember, ActionButton("Connect", PlugIcon, Connect, true))
             : Stack(10,
             Label(L("Create a dedicated personal access token with the api scope. This grants broad read and write access, including publishing. Choose a legacy token and the latest expiration date GitLab allows."), 13, "Muted"),
             ActionButton("Create token", "M10,3 V17 M3,10 H17", Open), pat, remember, automatic,

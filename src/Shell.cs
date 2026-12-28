@@ -19,6 +19,27 @@ public sealed partial class Shell : Window
     readonly Preferences state;
     readonly CredentialVault vault;
     readonly HashSet<string> remembered = [];
+    static string RememberLabel => OperatingSystem.IsBrowser() ? L("Remember on this device") : L("Remember in ") + CredentialVault.Name;
+
+    Task<bool> StoreLogin(string kind, string address, SessionLogin login, GitHubProfile? profile = null)
+    {
+#if BROWSER
+        var item = new BrowserLogin(kind, address, login.User, login.Password, profile);
+        return BrowserVault.Save(BrowserVault.Id(kind, address), System.Text.Json.JsonSerializer.Serialize(item, VaultJson.Default.BrowserLogin));
+#else
+        return Task.Run(() => vault.Store(kind, address, login));
+#endif
+    }
+
+    Task<bool> ForgetLogin(string kind, string address)
+    {
+#if BROWSER
+        return BrowserVault.Forget(BrowserVault.Id(kind, address));
+#else
+        return Task.Run(() => vault.Forget(kind, address));
+#endif
+    }
+
     async Task RestoreLogins()
     {
         foreach (var feed in state.Sources.Where(f => !f.Local && f.RememberLogin != false && f.Authentication is FeedAuth.Basic or FeedAuth.Token))
@@ -197,7 +218,7 @@ public sealed partial class Shell : Window
         };
 #endif
 #if BROWSER
-        OpenRoute();
+        StartBrowser();
 #else
         InitializeSources(warning, files);
 #endif

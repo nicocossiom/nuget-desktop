@@ -1,6 +1,8 @@
+import { vault } from "./vault.js";
 import { preferences } from "./preferences.js";
 import { dotnet } from "./_framework/dotnet.js";
 
+globalThis.nugetVault = vault;
 const store = preferences("NuGetDesktop:" + location.pathname + ":v1");
 globalThis.nugetLoad = store.load;
 globalThis.nugetSave = store.save;

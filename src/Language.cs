@@ -82,6 +82,7 @@ public sealed partial class Shell
         "Notifications" => "Notificaciones",
         "No notifications" => "No hay notificaciones",
         "Toggle sidebar" => "Mostrar u ocultar barra lateral",
+        "Remember on this device" => "Recordar en este dispositivo",
         "Use browser tabs" => "Usar pestañas del navegador",
         "Middle-click or choose Open in new tab to open a separate browser tab. App tabs share sign-ins. Existing tabs stay open." => "Pulsa el botón central o elige Abrir en una pestaña nueva. Las pestañas de la aplicación comparten la sesión. Las pestañas actuales seguirán abiertas.",
         "New tab" => "Nueva pestaña",

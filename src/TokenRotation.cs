@@ -171,7 +171,7 @@ public sealed partial class Shell
     const string VerificationFailed = "Could not verify the token. Check the connection, token permissions and secure storage.";
     async void CheckRenewals(Uri? only = null, int? manualDays = null)
     {
-        if (rotating || appClosed) return;
+        if (OperatingSystem.IsBrowser() || rotating || appClosed) return;
         foreach (var (server, account) in accounts.ToArray())
         {
             if (appClosed || account.Session != null || account.Reconnect || only != null && server != only ||

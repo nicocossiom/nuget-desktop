@@ -9,7 +9,7 @@ internal sealed class CredentialVault(string profile)
 {
     string Key(string kind, string address) => "NuGetDesktop/" + kind + "/" + Convert.ToHexString(
         System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(profile) + "\n" + address)));
-    public static string Name => OperatingSystem.IsMacOS() ? "macOS Keychain" : OperatingSystem.IsLinux() ? "Linux Secret Service" : "Windows Credential Manager";
+    public static string Name => OperatingSystem.IsBrowser() ? "Browser vault" : OperatingSystem.IsMacOS() ? "macOS Keychain" : OperatingSystem.IsLinux() ? "Linux Secret Service" : "Windows Credential Manager";
     static TResult Native<TResult>(Func<TResult> operation, TResult fallback)
     {
         try { return operation(); }

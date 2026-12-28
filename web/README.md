@@ -19,9 +19,18 @@ Open [the local explorer](http://127.0.0.1:8080/). The Python server is for func
 
 - Add an HTTPS NuGet v3 index from the sidebar. The feed and its service endpoints must accept cross-origin requests from the app. A successful account connection does not guarantee registry access. In particular, GitHub Packages may block the Authorization header during preflight.
 - Settings, source addresses, favorites and recent package IDs are saved in local storage for this browser origin and path. Use a dedicated origin for hosting. Avoid secrets in source URLs and names. Other tabs merge changes when saving. Reload to see changes from another tab.
-- GitHub and GitLab personal access tokens and manual feed passwords stay in memory. Reloading or opening another browser tab requires a new sign-in. Local file selection supports multiple packages and matching symbol files. Local files are read in this tab.
+- **Remember on this device** is checked by default for GitHub, GitLab and custom feed credentials. Uncheck it on shared devices. Saved logins are available after reload and across browser tabs. Sign out in Integrations or choose Forget credentials and save the source. This removes the local copy, but does not revoke a token at the provider.
+- IndexedDB holds each encrypted login with its own non-exportable AES-256-GCM key. A fresh key and random IV are generated on every save. This allows automatic unlocking. Anyone with access to the browser profile can use remembered accounts, and code running on the same origin can request decryption. Host the app on a dedicated HTTPS origin. Use a dedicated custom domain for GitHub Pages. On *.github.io, insecure origins or when IndexedDB is blocked, new connections are session-only. Localhost is a secure context. Reserve the same local port for this app only.
+- Local file selection supports multiple packages and matching symbol files. Local files are read in this tab.
 - The web experiment is read-only. Publishing, installed NuGet configuration, automatic token renewal, disk caching, native signature checks, automatic companion symbol downloads, folder extraction and embedded video remain outside this build. External README images are opt-in.
 
 ## Validation
+
+With Chrome and Node installed, run the isolated vault test from the worktree root.
+
+```powershell
+npm.cmd install --prefix web/obj/smoke --no-save --ignore-scripts playwright-core@1.66.1
+node --test web/vault.browser.test.mjs
+```
 
 Run `node --test web/preferences.test.mjs` to check merging across tabs and unavailable storage. Check the Release build in Chrome by browsing nuget.org, adding a CORS-enabled v3 feed, switching themes, opening package tabs in both modes and inspecting a local package. The publisher still reports trimming and native interop warnings for desktop APIs.
