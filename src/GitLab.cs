@@ -11,7 +11,7 @@ internal static class GitLabRegistry
     internal static FeedAuth RegistryAuth(bool oauth, bool configured) =>
         oauth && configured ? FeedAuth.Config : FeedAuth.GitLab;
 
-    internal static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromSeconds(30) };
+    internal static readonly HttpClient Http = new(OperatingSystem.IsBrowser() ? new HttpClientHandler() : new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromSeconds(30) };
     internal static Uri? Server(Feed feed)
     {
         if (feed.Local || !Uri.TryCreate(feed.Address, UriKind.Absolute, out var url) || url.Scheme != "https" || url.UserInfo != "" ||

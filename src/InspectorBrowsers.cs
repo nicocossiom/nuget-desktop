@@ -36,6 +36,16 @@ public sealed partial class Shell
             button.Content = caption;
         }
         Caption(L(title));
+#if BROWSER
+        var menu = new MenuFlyout();
+        foreach (var entry in entries)
+        {
+            var item = new MenuItem { Header = path(entry) };
+            item.Click += (_, _) => { Caption(Path.GetFileName(path(entry))); select(entry); };
+            menu.Items.Add(item);
+        }
+        button.Flyout = menu;
+#else
         button.Click += async (_, _) =>
         {
             var dialog = new Window
@@ -99,6 +109,7 @@ public sealed partial class Shell
                 select(chosen);
             }
         };
+#endif
         return button;
     }
 

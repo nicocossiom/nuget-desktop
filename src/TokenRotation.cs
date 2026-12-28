@@ -52,8 +52,10 @@ public sealed partial class Shell
     void StartRenewals()
     {
         renewalTimer.Tick += (_, _) => CheckRenewals();
+#if !BROWSER
         Closed += (_, _) => renewalTimer.Stop();
         Closing += (_, e) => { if (rotating) { e.Cancel = true; status.Text = "Finishing GitLab token rotation. Please close again shortly."; } };
+#endif
         renewalTimer.Start();
         RefreshNotices();
         CheckRenewals();

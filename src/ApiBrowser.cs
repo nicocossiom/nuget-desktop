@@ -64,7 +64,7 @@ public sealed partial class Shell
             });
         }
         var top = Stack(6);
-        if (key == "Signing")
+        if (!OperatingSystem.IsBrowser() && key == "Signing")
         {
             var status = Label(L("Verifying Authenticode…"), 14, "Muted");
             ToolTip.SetTip(status, L("Authenticode checks file integrity and publisher trust. A strong name identifies an assembly and does not establish publisher trust."));

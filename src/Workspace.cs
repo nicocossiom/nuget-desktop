@@ -90,6 +90,7 @@ public sealed partial class Shell
     }
     void NewTab(Action? open = null)
     {
+        if (OperatingSystem.IsBrowser()) { open?.Invoke(); return; }
         documents.Add(new());
         selectedDocument = documents.Count - 1;
         if (open != null) open(); else { ShowSearch(new(null, "", Landing:true)); searchInput?.Focus(); }
@@ -130,6 +131,7 @@ public sealed partial class Shell
 
     void Tabs()
     {
+        if (OperatingSystem.IsBrowser()) { UpdateArrows(); return; }
         syncingTabs = true;
         try
         {

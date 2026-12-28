@@ -239,7 +239,7 @@ public sealed partial class Shell
             if (versions.Count > 1)
                 actions.Children.Add(Button("Compare versions", () => CompareVersions(package, catalog,
                     versions.Select(m => m.Identity.Version).ToArray())));
-            if (!feed.Local && !feed.GitLabGroup) extra.Children.Add(Button("Manage listing…", () => Listing(feed,id,version)));
+            if (!OperatingSystem.IsBrowser() && !feed.Local && !feed.GitLabGroup) extra.Children.Add(Button("Manage listing…", () => Listing(feed,id,version)));
             Metadata(package, overview, mark, about, feed, extra);
             // The user may already have switched tabs while the archive was downloading.
             void PopulateSection()
@@ -352,7 +352,16 @@ public sealed partial class Shell
         {
             if (readme == null) Add(Label("README", 20));
             try { Add(PackageReadme(package, path)); }
-            catch { Add(Label("README unavailable. Check the file in Inspect.")); }
+            catch (Exception ex)
+            {
+                if (OperatingSystem.IsBrowser())
+                {
+                    Console.Error.WriteLine(ex.ToString());
+                    try { Add(Label(package.Preview(path))); return; }
+                    catch (Exception) { }
+                }
+                Add(Label("README unavailable. Check the file in Inspect."));
+            }
         }
         Field("Release notes", manifest.GetReleaseNotes());
     }
@@ -462,6 +471,7 @@ public sealed partial class Shell
 
     void AddSymbols(Panel actions, Feed feed, Archive package)
     {
+        if (OperatingSystem.IsBrowser()) return;
         var file = Path.ChangeExtension(package.FileName, ".snupkg");
         string? path = feed.Local ? Path.Combine(feed.Address, file) : null;
         if (path != null ? !File.Exists(path) : !feed.Address.Equals("https://api.nuget.org/v3/index.json", StringComparison.OrdinalIgnoreCase)) return;
@@ -477,7 +487,7 @@ public sealed partial class Shell
         if (path != null) symbols = await Archive.Load(path, ct);
         else
         {
-            using var http = new HttpClient(new HttpClientHandler { UseCookies = false });
+            using var http = new HttpClient(OperatingSystem.IsBrowser() ? new HttpClientHandler() : new HttpClientHandler { UseCookies = false });
             using var response = await http.GetAsync($"https://www.nuget.org/api/v2/symbolpackage/{Uri.EscapeDataString(package.Identity.Id)}/{Uri.EscapeDataString(package.Identity.Version.ToNormalizedString())}", HttpCompletionOption.ResponseHeadersRead, ct);
             if (response.StatusCode == System.Net.HttpStatusCode.NotFound) throw new InvalidDataException("No symbols published for this version.");
             response.EnsureSuccessStatusCode();
@@ -535,11 +545,26 @@ public sealed partial class Shell
 
     void Choose() => Work("Choosing file", async token =>
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new() { AllowMultiple = true, FileTypeFilter = [new("NuGet package") { Patterns = ["*.nupkg", "*.snupkg"] }] });
+        var files = await StorageProvider.OpenFilePickerAsync(new() { AllowMultiple = !OperatingSystem.IsBrowser(), FileTypeFilter = [new("NuGet package") { Patterns = ["*.nupkg", "*.snupkg"] }] });
         token.ThrowIfCancellationRequested();
+#if BROWSER
+        if (files.FirstOrDefault() is { } selected)
+        {
+            await using var input = await selected.OpenReadAsync();
+            using var buffer = new MemoryStream();
+            var chunk = new byte[81920];
+            while (await input.ReadAsync(chunk, token) is int read && read > 0)
+            {
+                if (buffer.Length + read > Archive.MaxBytes) throw new InvalidDataException("Package exceeds 128 MiB.");
+                buffer.Write(chunk, 0, read);
+            }
+            Inspect(new Archive(buffer.ToArray(), selected.Name.EndsWith(".snupkg", StringComparison.OrdinalIgnoreCase)));
+        }
+#else
         var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToArray();
         if (paths.Length == 0) return;
         AddLocalPackages(paths);
+#endif
     });
 
     internal void OpenDroppedPackages(params string[] paths)
@@ -573,8 +598,8 @@ public sealed partial class Shell
         Start("Inspect packages");
         var choose = ActionButton("Choose files…", Folder, () => Choose(), true);
         choose.HorizontalAlignment = HorizontalAlignment.Center;
-        var prompt = Stack(9, Label(L("Drop packages here"), 19),
-            Label("Select one or more .nupkg or .snupkg files to inspect.", 14, "Muted"), choose);
+        var prompt = Stack(9, Label(OperatingSystem.IsBrowser() ? "Inspect a package" : L("Drop packages here"), 19),
+            Label(OperatingSystem.IsBrowser() ? "Open a .nupkg or .snupkg locally in this tab." : "Select one or more .nupkg or .snupkg files to inspect.", 14, "Muted"), choose);
         foreach (var child in prompt.Children) child.HorizontalAlignment = HorizontalAlignment.Center;
         prompt.Margin = new(0, 20);
         var zone = Card(prompt);

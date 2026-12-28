@@ -9,7 +9,11 @@ using Avalonia.Markup.Xaml.MarkupExtensions;
 
 namespace NuGetDesktop;
 
+#if BROWSER
+public sealed partial class Shell : UserControl
+#else
 public sealed partial class Shell : Window
+#endif
 {
     bool appClosed;
     readonly Preferences state;
@@ -97,6 +101,9 @@ public sealed partial class Shell : Window
         page.Name = "Page";
         sidebar.Name = "Sidebar";
         state = preferences; spanish = state.Language == "es"; LoadShortcuts(); vault = new(state.FileName); disk = new(state.FileName);
+#if BROWSER
+        appIcon = ProductIcon();
+#else
         _ = Task.Run(disk.Cleanup);
         Title = "NuGet Desktop";
         appIcon = ProductIcon();
@@ -113,6 +120,7 @@ public sealed partial class Shell : Window
         };
         MinWidth = 900;
         MinHeight = 620;
+#endif
         this.Bind(BackgroundProperty, new DynamicResourceExtension("Panel"));
         var root = new Grid { ColumnDefinitions = new("226,Auto,*") };
         var nav = new Border
@@ -156,7 +164,7 @@ public sealed partial class Shell : Window
             if (gestures["Palette"].Matches(e)) { e.Handled = true; Palette(); return; }
             if (gestures["Commands"].Matches(e)) { e.Handled = true; Palette(true); return; }
             if (paletteLayer.IsVisible) return;
-            if (e.KeyModifiers == Primary && e.Key == Key.T) { e.Handled = true; NewTab(); return; }
+            if (!OperatingSystem.IsBrowser() && e.KeyModifiers == Primary && e.Key == Key.T) { e.Handled = true; NewTab(); return; }
             if (e.KeyModifiers == Primary && e.Key == Key.W && documents.Count > 1) { e.Handled = true; CloseTab(selectedDocument); return; }
             if (e.Key == Key.Tab && documents.Count > 1 && (e.KeyModifiers & ~KeyModifiers.Shift) == Primary)
             {
@@ -174,6 +182,7 @@ public sealed partial class Shell : Window
             }
             if (gestures["Cancel"].Matches(e)) active?.Cancel();
         }, RoutingStrategies.Tunnel);
+#if !BROWSER
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DragOverEvent, (_, e) => e.DragEffects = DragDropEffects.Copy);
         AddHandler(DragDrop.DropEvent, (_, e) =>
@@ -186,7 +195,12 @@ public sealed partial class Shell : Window
             dismiss.Stop(); watch.Stop(); lifetime.Cancel();
             appClosed = true; appIcon.Dispose();
         };
+#endif
+#if BROWSER
+        OpenRoute();
+#else
         InitializeSources(warning, files);
+#endif
     }
     async void InitializeSources(string warning, string[]? files)
     {
@@ -328,7 +342,7 @@ public sealed partial class Shell : Window
             button.FontWeight = selected ? FontWeight.SemiBold : FontWeight.Normal;
             if (feed != null)
             {
-                FeedActions(button, feed);
+                if (!OperatingSystem.IsBrowser()) FeedActions(button, feed);
                 if (!feed.Local)
                 {
                     var dot = new Border { Name = "FeedHealth", Width = 7, Height = 7, Margin = new(9, 0, 0, 0), CornerRadius = new(4), Background = Brush("Line") };
@@ -352,7 +366,7 @@ public sealed partial class Shell : Window
         Item("Favorites", PageSymbol("Favorites"), () => Saved(true));
         Item("Recent", PageSymbol("Recent"), () => Saved(false));
         Item("Inspect packages", PageSymbol("Inspect packages"), LocalPackages);
-        Item("Publishing history", PageSymbol("Publishing history"), PublishHistory);
+        if (!OperatingSystem.IsBrowser()) Item("Publishing history", PageSymbol("Publishing history"), PublishHistory);
         void Sources(string heading, IEnumerable<Feed> items, bool collapsed, Action<bool> set)
         {
             var feeds = items.Where(f => f.Enabled).ToList();
@@ -391,6 +405,7 @@ public sealed partial class Shell : Window
             Sources("LOCAL", state.Sources.Where(f => f.Local), state.LocalCollapsed, x => state.LocalCollapsed = x);
         }
         else Sources("SOURCES", state.Sources, false, _ => { });
+        if (OperatingSystem.IsBrowser()) return;
         Item("Add source", PageSymbol("Add source"), () => Edit(null));
         commands.Add(("Open local package…", () => Choose()));
         if (uploadTarget is { } target) commands.Add(($"Publish to {target.Name}…", () => ShowPublish(target)));
@@ -448,6 +463,7 @@ public sealed partial class Shell : Window
 
     void Save()
     {
+        if (OperatingSystem.IsBrowser()) return;
         try { state.Save(); }
         catch { status.Text = "Could not save preferences. Check access to local app data."; }
     }
@@ -471,6 +487,7 @@ public sealed partial class Shell : Window
 #if STARTUP_PROBE
             if (Environment.GetCommandLineArgs().Contains("--startup-probe")) Console.Error.WriteLine(ex);
 #endif
+            if (OperatingSystem.IsBrowser() && ex is not OperationCanceledException) Console.Error.WriteLine(ex.ToString());
             if (active == operation) status.Text = Error(ex);
 #if AUTOMATION
             if (ex is not OperationCanceledException)

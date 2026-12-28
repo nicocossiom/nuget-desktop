@@ -28,7 +28,8 @@ public static class PackageHealth
         var report = Metadata(package).ToList();
         using var input = package.Open();
         report.Add(new("SHA-256", Convert.ToHexString(SHA256.HashData(input)), null));
-        await SignatureChecks(package, report, ct).ConfigureAwait(false);
+        if (OperatingSystem.IsBrowser()) report.Add(new("Signature unavailable", "Use the desktop app to verify signatures.", null));
+        else await SignatureChecks(package, report, ct).ConfigureAwait(false);
         using var zip = new System.IO.Compression.ZipArchive(package.Open());
         byte[] scratch = [];
         long budget = 128L << 20;

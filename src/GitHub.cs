@@ -10,7 +10,7 @@ public record GitHubProfile(string User, bool Write, DateTimeOffset? Expires);
 
 internal static class GitHubPackages
 {
-    internal static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+    internal static readonly HttpClient Http = new(OperatingSystem.IsBrowser() ? new HttpClientHandler() : new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
         { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 2_000_000 };
 
     internal static bool Valid(string? name) => name is { Length: > 0 and <= 100 } &&

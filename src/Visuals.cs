@@ -114,7 +114,7 @@ public sealed partial class Shell
         return button;
     }
 
-    static readonly HttpClient icons = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+    static readonly HttpClient icons = new(OperatingSystem.IsBrowser() ? new HttpClientHandler() : new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
     { Timeout = TimeSpan.FromSeconds(4), MaxResponseContentBufferSize = 524288 };
     readonly Dictionary<Uri, Task<Bitmap?>> favicons = [];
     static async Task<Bitmap?> FetchIcon(Uri uri, string? bearer = null, CancellationToken ct = default, PackageDisk? cache = null, bool publicOnly = false)
@@ -123,7 +123,11 @@ public sealed partial class Shell
         {
             async Task<byte[]?> Download()
             {
-                if (publicOnly) return await Markdown.RemoteImages.Fetch(uri, ct).ConfigureAwait(false);
+                if (publicOnly)
+                {
+                    if (!OperatingSystem.IsBrowser()) return await Markdown.RemoteImages.Fetch(uri, ct).ConfigureAwait(false);
+                    if (uri.Host != "api.nuget.org" || !uri.IsDefaultPort) return null;
+                }
                 using var request = new HttpRequestMessage(HttpMethod.Get, uri);
                 if (bearer != null) request.Headers.Authorization = new("Bearer", bearer);
                 using var response = await icons.SendAsync(request, ct).ConfigureAwait(false);
@@ -195,7 +199,7 @@ public sealed partial class Shell
             Child = Glyph(Cube, "Accent", 32),
             VerticalAlignment = VerticalAlignment.Top
         };
-        if (state.LoadRemoteImages && iconUrl is { IsAbsoluteUri: true, Scheme: "https", UserInfo: "" } uri)
+        if ((state.LoadRemoteImages || OperatingSystem.IsBrowser()) && iconUrl is { IsAbsoluteUri: true, Scheme: "https", UserInfo: "" } uri)
         {
             mark.AttachedToVisualTree += (_, _) =>
             {

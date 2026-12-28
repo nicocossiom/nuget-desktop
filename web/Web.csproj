@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>NuGetDesktop</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <DefineConstants>$(DefineConstants);BROWSER</DefineConstants>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <WasmBuildNative>true</WasmBuildNative>
+    <WasmNativeStrip>true</WasmNativeStrip>
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+  </PropertyGroup>
+  <ItemGroup>
+    <TrimmableAssembly Include="NuGetDesktop;NuGetDesktop.Markdown;NuGetDesktop.Inspection;TextMateSharp;TextMateSharp.Grammars" />
+    <Compile Include="../src/*.cs" Exclude="../src/StartupProbe.cs;../src/RegistryProbe.cs;../src/TitleBar.cs" />
+    <AvaloniaXaml Include="../src/*.axaml" Link="%(Filename)%(Extension)" />
+    <AvaloniaResource Include="../src/Assets/NuGetDesktop.png" Link="Assets/NuGetDesktop.png" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Browser" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
+    <PackageReference Include="Avalonia.Controls.DataGrid" Version="12.1.2" />
+    <PackageReference Include="Avalonia.Controls.ColorPicker" Version="12.1.6" />
+    <PackageReference Include="NuGet.Protocol" Version="6.14.4" />
+    <ProjectReference Include="../inspection/NuGetDesktop.Inspection.csproj" />
+    <ProjectReference Include="../markdown/Markdown.csproj" />
+  </ItemGroup>
+</Project>

@@ -24,7 +24,9 @@ public sealed partial class Shell
     {
         var old = appIcon;
         appIcon = ProductIcon();
+#if !BROWSER
         Icon = new WindowIcon(appIcon);
+#endif
         if (titleIcon != null) titleIcon.Source = appIcon;
         old.Dispose();
     }

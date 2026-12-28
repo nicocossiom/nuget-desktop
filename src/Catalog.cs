@@ -37,7 +37,19 @@ public sealed class Catalog(Feed feed, SessionLogin? login = null, PackageSource
         var source = new PackageSource(feed.Address, feed.Name);
         if (!feed.Local)
             source.Credentials = login == null ? configured : new PackageSourceCredential(feed.Name, login.User, login.Password, true, "basic");
+#if BROWSER
+        // Avoid desktop providers that initialize NuGet.Config, proxy, plugin and credential services.
+        return new SourceRepository(source, new INuGetResourceProvider[]
+        {
+            new BrowserHttpProvider(), new HttpSourceResourceProvider(), new ServiceIndexResourceV3Provider(),
+            new RawSearchResourceV3Provider(), new PackageSearchResourceV3Provider(),
+            new RegistrationResourceV3Provider(), new PackageMetadataResourceV3Provider(),
+            new ReportAbuseResourceV3Provider(), new PackageDetailsUriResourceV3Provider(),
+            new FeedTypeResourceProvider()
+        });
+#else
         return Repository.Factory.GetCoreV3(source);
+#endif
     }
 
     async Task<T> Resource<T>(CancellationToken token) where T : class, INuGetResource =>
@@ -174,8 +186,8 @@ public sealed class Catalog(Feed feed, SessionLogin? login = null, PackageSource
         return new(items, hits.Count > take, total, unavailable);
     }
 
-    static readonly HttpClient flatClient = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
-    static readonly HttpClient counts = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+    static readonly HttpClient flatClient = new(OperatingSystem.IsBrowser() ? new HttpClientHandler() : new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+    static readonly HttpClient counts = new(OperatingSystem.IsBrowser() ? new HttpClientHandler() : new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
         { Timeout = TimeSpan.FromSeconds(6), MaxResponseContentBufferSize = 1024 * 1024 };
 
     internal async Task<long?> PageCount(string query, bool prerelease, CancellationToken token, string? type)
@@ -385,7 +397,7 @@ public sealed class Catalog(Feed feed, SessionLogin? login = null, PackageSource
             request.Headers.Authorization = new AuthenticationHeaderValue("Basic",
                 Convert.ToBase64String(Encoding.UTF8.GetBytes($"{login?.User ?? configured!.Username}:{login?.Password ?? configured!.Password}")));
         if (!string.IsNullOrWhiteSpace(key)) request.Headers.Add("X-NuGet-ApiKey", key);
-        using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        using var client = new HttpClient(OperatingSystem.IsBrowser() ? new HttpClientHandler() : new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         using var response = await client.SendAsync(request, token);
         response.EnsureSuccessStatusCode();
     }
@@ -447,7 +459,7 @@ public sealed class Catalog(Feed feed, SessionLogin? login = null, PackageSource
             return;
         }
 
-        using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromMinutes(5) };
+        using var client = new HttpClient(OperatingSystem.IsBrowser() ? new HttpClientHandler() : new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromMinutes(5) };
         await Upload(client, package, destination, key, token);
     }
 

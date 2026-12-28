@@ -1,6 +1,10 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
+#if BROWSER
+using Avalonia.Browser;
+#else
 using Velopack;
+#endif
 
 namespace NuGetDesktop;
 
@@ -9,6 +13,10 @@ public sealed partial class App : Application
     Preferences preferences = null!;
     string startupWarning = "";
 
+#if BROWSER
+    public static Task Main(string[] args) =>
+        AppBuilder.Configure<App>().WithInterFont().StartBrowserAppAsync("app");
+#else
     [STAThread]
     public static void Main(string[] args)
     {
@@ -84,6 +92,7 @@ public sealed partial class App : Application
         builder.StartWithClassicDesktopLifetime(args);
     }
 
+#endif
     public override void Initialize()
     {
         Avalonia.Markup.Xaml.AvaloniaXamlLoader.Load(this);
@@ -94,6 +103,16 @@ public sealed partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+#if BROWSER
+        if (ApplicationLifetime is ISingleViewApplicationLifetime browser)
+        {
+            var feed = new Feed("nuget.org", "https://api.nuget.org/v3/index.json") { Authentication = FeedAuth.Anonymous };
+            var state = new Preferences { DiskCache = false, LoadRemoteImages = false, Sources = [feed] };
+            state.FeedSymbols[feed.Address] = "Package";
+            Themes.Apply(this, state.Theme, state.Accent, state.AccentSelection);
+            browser.MainView = new Shell(state, "");
+        }
+#else
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var state = preferences;
@@ -109,6 +128,7 @@ public sealed partial class App : Application
                 StartupProbe.Run((Shell)desktop.MainWindow, state.FileName);
 #endif
         }
+#endif
         base.OnFrameworkInitializationCompleted();
     }
 }

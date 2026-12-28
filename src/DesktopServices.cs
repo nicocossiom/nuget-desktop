@@ -2,7 +2,9 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Microsoft.Win32;
 using System.Reflection;
+#if !BROWSER
 using Velopack;
+#endif
 
 namespace NuGetDesktop;
 
@@ -35,6 +37,9 @@ public sealed partial class Shell
         Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == "https" &&
         uri.UserInfo + uri.Query + uri.Fragment == "" ? uri : null;
 
+#if BROWSER
+    Task UpdateOnExit() => Task.CompletedTask;
+#else
     async Task UpdateOnExit()
     {
         if (ReleaseSource(UpdateFeed) is not { } uri) return;
@@ -64,6 +69,7 @@ public sealed partial class Shell
         catch (Exception) { if (!ct.IsCancellationRequested) Notify("Could not check or download the application update."); }
     }
 
+#endif
     Control SystemSettings()
     {
         var updates = new CheckBox { Content = L("Automatically install updates on exit"), IsEnabled = ReleaseSource(UpdateFeed) != null,

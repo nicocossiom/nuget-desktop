@@ -46,7 +46,7 @@ public sealed partial class Shell
         string? symbolNote = null;
         async Task<Archive?> Symbols(CancellationToken ct)
         {
-            if (package.Symbols || attempted) return companion;
+            if (OperatingSystem.IsBrowser() || package.Symbols || attempted) return companion;
             bool remote = origin?.Address.Equals("https://api.nuget.org/v3/index.json", StringComparison.OrdinalIgnoreCase) == true;
             if (!remote && !File.Exists(companionPath)) return null;
             try
@@ -111,6 +111,7 @@ public sealed partial class Shell
             var copy = new MenuItem { Header = L("Copy path") };
             copy.Click += (_, _) => Work(L("Copying"), async _ => { if (Clipboard != null) await Clipboard.SetTextAsync(path); });
             var save = new MenuItem { Header = L(path.EndsWith('/') ? "Extract folder…" : "Extract file…") };
+            save.IsVisible = !OperatingSystem.IsBrowser() || !path.EndsWith('/');
             save.Click += (_, _) => Extract(path);
             return new ContextMenu { Items = { copy, save } };
         }
@@ -350,6 +351,7 @@ public sealed partial class Shell
         analyze.Name = "CheckHealth";
         ToolTip.SetTip(analyze, L("Check the package signature, metadata and build information."));
         var extractAll = ActionButton("Extract all…", Down, () => Extract(""));
+        extractAll.IsVisible = !OperatingSystem.IsBrowser();
         ToolTip.SetTip(extractAll, L("Select a folder for the extracted package files."));
         Add(Columns("*,Auto", Label($"{package.FileName}   ·   {FileSize(package.Length)}   ·   {sizes.Count} {L("files")}", 14, "Muted"),
             Row(extractAll, analyze)), metadata);

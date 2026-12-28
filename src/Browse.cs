@@ -90,7 +90,7 @@ public sealed partial class Shell
             Avalonia.Automation.AutomationProperties.SetName(drop, "Packages per page");
             modes.Children.Add(drop);
         }
-        if (destination != null)
+        if (!OperatingSystem.IsBrowser() && destination != null)
         {
             var publish = ActionButton("Publish package", Upload, () => ShowPublish(destination));
             ToolTip.SetTip(publish, $"Choose or drop a .nupkg to review before publishing to {destination.Name}");
@@ -100,7 +100,7 @@ public sealed partial class Shell
         if (source != null)
         {
             var address = Label(source.Address, 13, "Muted");
-            if (!source.Local && state.Sources.Contains(source))
+            if (!OperatingSystem.IsBrowser() && !source.Local && state.Sources.Contains(source))
             {
                 var access = Button("Manage access", () => Edit(source, true));
                 access.Name = "FeedAccess";
@@ -375,6 +375,7 @@ public sealed partial class Shell
                     }
                     catch (Exception ex) when (!token.IsCancellationRequested)
                     {
+                        if (OperatingSystem.IsBrowser()) Console.Error.WriteLine(ex);
                         if (cachedRows.Count > 0)
                         {
                             found += cachedRows.Count;
@@ -395,7 +396,7 @@ public sealed partial class Shell
                                 reason = "The registry rejected browser sign-in. Check package permissions or use a personal access token in Settings → Integrations → GitLab.";
                         }
                         var message = Label($"{feed.Name}   ·   {reason}", 14, "Fail");
-                        errors.Children.Add(AuthenticationError(ex) == null && ex is not InvalidOperationException ? message :
+                        errors.Children.Add(OperatingSystem.IsBrowser() || AuthenticationError(ex) == null && ex is not InvalidOperationException ? message :
                             Columns("*,Auto", message, ActionButton("Manage access", Pencil, () => Edit(feed, true))));
                     }
                 }));
@@ -485,7 +486,11 @@ public sealed partial class Shell
         {
             if (!e.GetCurrentPoint(row).Properties.IsMiddleButtonPressed) return;
             e.Handled = true;
+#if BROWSER
+            OpenPackageTab(id.Id, id.Version.ToNormalizedString());
+#else
             NewTab(() => Details(feed, id.Id, id.Version.ToNormalizedString(), feed.Name, () => Browse(feed)));
+#endif
         };
         Avalonia.Automation.AutomationProperties.SetName(row, $"{feed.Name} {id.Id} {id.Version}");
         row.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -540,7 +545,11 @@ public sealed partial class Shell
                 {
                     if (feed == null || !e.GetCurrentPoint(button).Properties.IsMiddleButtonPressed) return;
                     e.Handled = true;
+#if BROWSER
+                    OpenPackageTab(item.Id, item.Version);
+#else
                     NewTab(() => Details(feed, item.Id, item.Version, feed.Name, () => Browse(feed)));
+#endif
                 };
                 button.IsEnabled = feed != null;
                 results.Children.Add(button);

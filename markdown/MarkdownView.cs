@@ -21,6 +21,7 @@ public sealed partial class MarkdownView : ContentControl
 {
     public static InlineCollection? HighlightFile(string path, string text, Color background)
     {
+        if (OperatingSystem.IsBrowser()) return null;
         var extension = System.IO.Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
         var language = extension switch
         {
@@ -264,6 +265,7 @@ public sealed partial class MarkdownView : ContentControl
 
         Control? HtmlVideo(string html)
         {
+            if (OperatingSystem.IsBrowser()) return null;
             if (!html.AsSpan().TrimStart().StartsWith("<video", StringComparison.OrdinalIgnoreCase)) return null;
             var match = VideoSrcRegex().Match(html);
             if (!match.Success) return null;
@@ -322,6 +324,7 @@ public sealed partial class MarkdownView : ContentControl
 
         Control? Video(string? url, Control? poster = null)
         {
+            if (OperatingSystem.IsBrowser()) return null;
             if (string.IsNullOrEmpty(url)) return null;
             if (!Uri.TryCreate(archiveOrigin, url, out var uri)) return null;
             if (HostedVideo.Provider(uri) is { } provider)
@@ -474,7 +477,7 @@ public sealed partial class MarkdownView : ContentControl
             var fence = block as FencedCodeBlock;
             var info = fence?.Info;
             bool diagram = string.Equals(info, "mermaid", StringComparison.OrdinalIgnoreCase);
-            if (!diagram && CodeHighlight.TryCreateInlines(value, info, CodeTheme) is { } highlighted)
+            if (!OperatingSystem.IsBrowser() && !diagram && CodeHighlight.TryCreateInlines(value, info, CodeTheme) is { } highlighted)
                 text.Inlines = highlighted;
             else
                 text.Text = value;

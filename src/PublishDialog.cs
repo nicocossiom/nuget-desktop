@@ -639,7 +639,9 @@ public sealed partial class Shell
                 args.Cancel = true;
                 note.Text = "Publishing is in progress. Wait for the upload result before closing.";
             }
+#if !BROWSER
             Closing += PreventClose;
+#endif
             Busy(true, "Publishing…");
             picker.IsEnabled = projects.IsEnabled = false;
             buttons.IsVisible = key.IsVisible = false;
@@ -673,7 +675,9 @@ public sealed partial class Shell
             }
             ResetReads();
             Draw();
+#if !BROWSER
             Closing -= PreventClose;
+#endif
             var outcome = $"Published {count} of {total} uploads across {batches.Count} destination(s).";
             Busy(false, outcome);
             status.Text = outcome;
