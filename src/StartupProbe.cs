@@ -35,10 +35,9 @@ internal static class StartupProbe
                 {
                     var button = await Find(ready) ?? throw new InvalidOperationException(ready);
                     await Task.Delay(750);
-                    var content = (Control)shell.Content!;
-                    var size = PixelSize.FromSize(content.Bounds.Size, 1);
+                    var size = PixelSize.FromSize(shell.Bounds.Size, 1);
                     using var bitmap = new RenderTargetBitmap(size);
-                    bitmap.Render(content);
+                    bitmap.Render(shell);
                     using var file = File.Create(Path.Combine(output, page + ".png"));
                     bitmap.Save(file, new PngBitmapEncoderOptions());
                     return button;

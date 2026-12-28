@@ -6,6 +6,14 @@ gallery = Path("gallery")
 gallery.mkdir(exist_ok=True)
 platforms = {"win-x64": "Windows", "linux-x64": "Linux", "osx-arm64": "macOS"}
 font = ImageFont.load_default(size=24)
+def load_screen(path):
+    # Older captures omitted the dark window layer under translucent content.
+    with Image.open(path) as source:
+        background = Image.new("RGBA", source.size, (37, 37, 38, 255))
+        background.alpha_composite(source.convert("RGBA"))
+        return background.convert("RGB")
+
+
 failures = []
 print("## Native desktop captures\n")
 print("Download desktop-gallery to compare Windows, Linux and macOS side by side.\n")
@@ -16,7 +24,7 @@ for page in ("browse", "package", "inspect"):
     sheet = Image.new("RGB", (3600, 800), "#171717")
     for col, (rid, label) in enumerate(platforms.items()):
         relative = Path("screens-" + rid) / (page + ".png")
-        image = Image.open("current" / relative).convert("RGB")
+        image = load_screen("current" / relative)
         if image.convert("L").entropy() < 0.1:
             failures.append(f"{label} {page} looks blank")
         x = col * 1200 + 10
@@ -30,7 +38,7 @@ for page in ("browse", "package", "inspect"):
         if Path("baseline").exists():
             checks.append(("baseline", Path("baseline") / relative, 0.01))
         for kind, path, limit in checks:
-            old = Image.open(path).convert("RGB")
+            old = load_screen(path)
             if old.size != image.size:
                 failures.append(f"{label} {page} dimensions changed")
                 continue
@@ -46,7 +54,7 @@ for page in ("browse", "package", "inspect"):
                 if kind == "repeat":
                     failures.append(message)
                 else:
-                    print(f"::warning::{message}")
+                    print(f"\n**Review** {message}\n")
     sheet.save(gallery / (page + ".png"))
 if failures:
     raise SystemExit("\n".join(failures))
