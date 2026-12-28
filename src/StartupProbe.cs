@@ -1,4 +1,6 @@
 #if STARTUP_PROBE
+using Avalonia;
+using Avalonia.Media.Imaging;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using Avalonia.Interactivity;
@@ -23,6 +25,35 @@ internal static class StartupProbe
                     await Task.Delay(15);
                 }
                 return null;
+            }
+            if (Environment.GetEnvironmentVariable("NUGET_SCREENSHOTS") is { Length: > 0 } output)
+            {
+                Directory.CreateDirectory(output);
+                shell.Width = 1180;
+                shell.Height = 720;
+                async Task<Button> Capture(string page, string ready)
+                {
+                    var button = await Find(ready) ?? throw new InvalidOperationException(ready);
+                    await Task.Delay(750);
+                    var content = (Control)shell.Content!;
+                    var size = PixelSize.FromSize(content.Bounds.Size, 1);
+                    using var bitmap = new RenderTargetBitmap(size);
+                    bitmap.Render(content);
+                    using var file = File.Create(Path.Combine(output, page + ".png"));
+                    bitmap.Save(file, new PngBitmapEncoderOptions());
+                    return button;
+                }
+                try
+                {
+                    var package = await Capture("browse", "PackageResult");
+                    package.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var inspect = await Capture("package", "InspectFiles");
+                    inspect.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await Capture("inspect", "CheckHealth");
+                    await Capture("inspect-repeat", "CheckHealth");
+                }
+                finally { shell.Close(); }
+                return;
             }
             if (Environment.GetEnvironmentVariable("NUGET_DESKTOP_MEMORY_PROBE") == "1")
             {
