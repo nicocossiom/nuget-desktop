@@ -730,6 +730,7 @@ public sealed partial class Shell
         Grid.SetRow(bottom, 2);
         body.Children.Add(bottom);
         var panel = Card(body);
+        panel.BorderBrush = Brush("PopupEdge");
         panel.VerticalAlignment = VerticalAlignment.Center;
         panel.MaxWidth = 740;
         panel.MaxHeight = 760;

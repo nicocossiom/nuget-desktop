@@ -564,6 +564,7 @@ public sealed partial class Shell
             })
         };
         var surface = Card(Stack(10, box, results, Label($"{ShortcutText("Previous")} / {ShortcutText("Next")}  Navigate      {ShortcutText("Accept")}  Select      {ShortcutText("Dismiss")}  Clear or close", 12, "Muted")));
+        surface.BorderBrush = Brush("PopupEdge");
         surface.Width = 560;
         surface.Margin = new(0, 6, 0, 0);
         surface.VerticalAlignment = VerticalAlignment.Top;

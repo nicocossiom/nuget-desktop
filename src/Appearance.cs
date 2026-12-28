@@ -165,6 +165,9 @@ public sealed partial class Shell
             save.Name = "SaveAccent";
             var picker = new StackPanel { Name = "SettingAccentPicker", Spacing = 10, Children = { square, hue, hex, nameBox, save } };
             var syncing = false;
+#if !BROWSER
+            var previewing = false;
+#endif
             void Take(Color c, Control from)
             {
                 if (syncing) return;
@@ -174,12 +177,23 @@ public sealed partial class Shell
                 if (from != hex) hex.Text = Hex(c);
                 syncing = false;
                 save.IsEnabled = true;
-                if (custom.Flyout?.IsOpen == true) Themes.Apply(Application.Current!, state.Theme, Hex(c), state.AccentSelection);
+#if BROWSER
+                // Updating every dynamic resource on each pointer move stalls the WASM UI thread.
+                save.Background = new SolidColorBrush(c);
+                save.Foreground = Themes.Foreground(c) == "#FFFFFF" ? Brushes.White : Brushes.Black;
+#else
+                if (custom.Flyout?.IsOpen == true)
+                {
+                    previewing = true;
+                    Themes.Apply(Application.Current!, state.Theme, Hex(c), state.AccentSelection);
+                }
+#endif
             }
             square.ColorChanged += (_, e) => Take(e.NewColor, square);
             hue.ColorChanged += (_, e) => Take(e.NewColor, hue);
-            hex.TextChanged += (_, _) =>
+            hex.TextChanging += (_, _) =>
             {
+                if (syncing) return;
                 var text = (hex.Text ?? "").Trim();
                 if (!text.StartsWith('#')) text = "#" + text;
                 save.IsEnabled = Themes.IsColour(text);
@@ -191,14 +205,19 @@ public sealed partial class Shell
                 var color = Hex(square.Color);
                 var label = nameBox.Text?.Trim();
                 saved[color] = string.IsNullOrEmpty(label) ? saved.GetValueOrDefault(color, color) : label;
-                state.Accent = color;
+#if !BROWSER
+                previewing = false;
+#endif
                 flyout.Hide();
                 Choose(color);
             };
+#if !BROWSER
             flyout.Closed += (_, _) =>
             {
-                ApplyAppearance();
+                if (previewing) Themes.Apply(Application.Current!, state.Theme, state.Accent, state.AccentSelection);
+                previewing = false;
             };
+#endif
             custom.Flyout = flyout;
             colors.Children.Add(custom);
         }

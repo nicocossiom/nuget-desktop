@@ -27,9 +27,13 @@
     <Style Selector="ComboBox:focus-visible /template/ Border#Background">
       <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
     </Style>
+    <Style Selector="FlyoutPresenter, MenuFlyoutPresenter, ContextMenu, ToolTip">
+      <Setter Property="BorderBrush" Value="{DynamicResource PopupEdge}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
     <Style Selector="ComboBox /template/ Border#PopupBorder">
       <Setter Property="Background" Value="{DynamicResource Panel}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PopupEdge}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="8" />
     </Style>

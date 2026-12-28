@@ -302,7 +302,7 @@ public static class Themes
         var none = new SolidColorBrush(Colors.Transparent);
         var edge = new SolidColorBrush(Color.Parse(palette.Ink), palette.Dark ? 0.30 : 0.24);
         app.Resources["PanelEdge"] = edge;
-        app.Resources["PopupEdge"] = new SolidColorBrush(Color.Parse(palette.Ink), palette.Dark ? 0.46 : 0.32);
+        app.Resources["PopupEdge"] = new SolidColorBrush(Color.Parse(palette.Ink), palette.Dark ? 0.60 : 0.52);
         app.Resources["SelectedTool"] = chosen;
         app.Resources["SelectedToolEdge"] = new SolidColorBrush(Color.Parse(palette.Accent), 0.70);
         foreach (var state in new[] { "", "PointerOver", "Pressed", "Disabled" })
@@ -361,7 +361,7 @@ public static class Themes
         foreach (var state in new[] { "", "Hover", "Pressed" })
             app.Resources[$"CalendarViewSelected{state}BorderBrush"] = accent;
         foreach (var key in new[] { "ComboBoxDropDownBackground", "MenuFlyoutPresenterBackground", "FlyoutPresenterBackground" }) app.Resources[key] = panel;
-        foreach (var key in new[] { "ComboBoxDropDownBorderBrush", "MenuFlyoutPresenterBorderBrush", "ToolTipBorderBrush" }) app.Resources[key] = line;
+        foreach (var key in new[] { "ComboBoxDropDownBorderBrush", "MenuFlyoutPresenterBorderBrush", "ToolTipBorderBrush", "FlyoutPresenterBorderBrush" }) app.Resources[key] = app.Resources["PopupEdge"];
         app.Resources["ToolTipBackground"] = new SolidColorBrush(Color.Parse(palette.Raised));
         foreach (var key in new[] { "ComboBoxItemBackground", "MenuFlyoutItemBackground" }) app.Resources[key] = none;
         foreach (var key in new[] { "ComboBoxItemBackgroundPointerOver", "MenuFlyoutItemBackgroundPointerOver" }) app.Resources[key] = hover;
