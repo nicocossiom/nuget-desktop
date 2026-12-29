@@ -5,6 +5,45 @@ namespace NuGetDesktop;
 
 internal static class GraphicsAdapters
 {
+    // Mesa reads the process environment directly when it creates the GL context.
+    [DllImport("libc", EntryPoint = "setenv")]
+    static extern int SetEnvironment(string name, string value, int overwrite);
+
+    internal static string? MesaDevice(string slot)
+    {
+        if (slot.Length != 12 || slot[4] != ':' || slot[7] != ':' || slot[10] != '.') return null;
+        for (int i = 0; i < slot.Length; i++)
+            if (i is not (4 or 7 or 10) && !char.IsAsciiHexDigit(slot[i])) return null;
+        return "pci-" + slot.Replace(':', '_').Replace('.', '_');
+    }
+
+    static IEnumerable<(string Name, string Device)> LinuxDevices()
+    {
+        const string drm = "/sys/class/drm";
+        if (!Directory.Exists(drm)) yield break;
+        foreach (var node in Directory.EnumerateDirectories(drm, "renderD*"))
+        {
+            var file = Path.Combine(node, "device", "uevent");
+            if (!File.Exists(file)) continue;
+            var lines = File.ReadAllLines(file);
+            var slot = lines.FirstOrDefault(l => l.StartsWith("PCI_SLOT_NAME="))?[14..];
+            var driver = lines.FirstOrDefault(l => l.StartsWith("DRIVER="))?[7..];
+            if (slot != null && driver is "amdgpu" or "radeon" or "i915" or "xe" or "nouveau" &&
+                MesaDevice(slot) is { } device)
+                yield return ($"{driver} · {slot}", device);
+        }
+    }
+
+    internal static void PreferLinuxDevice(string name)
+    {
+        try
+        {
+            foreach (var device in LinuxDevices())
+                if (device.Name == name) { SetEnvironment("DRI_PRIME", device.Device, 1); return; }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
     // Match Avalonia's DXGI descriptions. Adapter indices can change after reboot or undocking.
     internal static int Select(IReadOnlyList<PlatformGraphicsDeviceAdapterDescription> devices, string preferred)
     {
@@ -38,6 +77,11 @@ internal static class GraphicsAdapters
     internal static List<string> Names()
     {
         List<string> names = [];
+        if (OperatingSystem.IsLinux())
+        {
+            try { names.AddRange(LinuxDevices().Select(d => d.Name)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
         if (!OperatingSystem.IsWindows()) return names;
         try
         {

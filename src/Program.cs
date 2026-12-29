@@ -91,6 +91,8 @@ public sealed partial class App : Application
                 builder.With(new SkiaOptions { MaxGpuResourceSizeBytes = mib * 1024L * 1024 });
         }
 #endif
+        else if (OperatingSystem.IsLinux() && state.PreferredGpu is { Length: > 0 } linuxGpu)
+            GraphicsAdapters.PreferLinuxDevice(linuxGpu);
         else if (OperatingSystem.IsWindows() && state.PreferredGpu is { Length: > 0 } gpu)
             builder.With(new Win32PlatformOptions
             {

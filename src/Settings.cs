@@ -153,9 +153,10 @@ public sealed partial class Shell
             var picker = Stack(6, Label(L("Preferred GPU")), gpu);
             void UpdatePicker()
             {
-                picker.IsVisible = OperatingSystem.IsWindows() && state.HardwareAcceleration;
+                picker.IsVisible = state.HardwareAcceleration && (gpu.ItemsSource == null || gpu.ItemCount > 1);
                 if (!picker.IsVisible || gpu.ItemsSource != null) return;
                 var names = GraphicsAdapters.Names();
+                if (names.Count == 0) { picker.IsVisible = false; return; }
                 names.Insert(0, L("Automatic"));
                 gpu.ItemsSource = names;
                 gpu.SelectedIndex = Math.Max(0, names.FindIndex(n => n == state.PreferredGpu));

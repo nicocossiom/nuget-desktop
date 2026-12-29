@@ -67,6 +67,8 @@ public class Desktop(DesktopFixture desktopFixture)
     [Fact]
     public void AdapterSelectionUsesNameAndFallsBackToDefault()
     {
+        Assert.Equal("pci-0000_02_00_0", GraphicsAdapters.MesaDevice("0000:02:00.0"));
+        Assert.Null(GraphicsAdapters.MesaDevice("0000:02:00.x"));
         Avalonia.Platform.PlatformGraphicsDeviceAdapterDescription[] devices =
             [new() { Description = "Integrated" }, new() { Description = "Discrete" }];
         Assert.Equal(1, GraphicsAdapters.Select(devices, "Discrete"));
@@ -529,14 +531,15 @@ public class Desktop(DesktopFixture desktopFixture)
                 await Until(() => Buttons().Any(b => b.Name == "PackageResult"));
                 Assert.DoesNotContain(Buttons(), b => b.Name is "NavPublish" or "NavInspect");
                 Click(Buttons().Single(b => b.Name == "NavSettings"));
+                var acceleration = window.GetVisualDescendants().OfType<ToggleSwitch>().Single(t => t.Name == "HardwareAcceleration");
+                acceleration.IsChecked = false;
+                Assert.False(Preferences.Load(out _, state.FileName).HardwareAcceleration);
+                acceleration.IsChecked = true;
+                Assert.True(Preferences.Load(out _, state.FileName).HardwareAcceleration);
                 if (OperatingSystem.IsWindows())
                 {
-                    var acceleration = window.GetVisualDescendants().OfType<ToggleSwitch>().Single(t => t.Name == "HardwareAcceleration");
-                    Assert.False(acceleration.IsChecked);
-                    acceleration.IsChecked = true;
-                    Assert.True(Preferences.Load(out _, state.FileName).HardwareAcceleration);
                     var gpu = window.GetVisualDescendants().OfType<ComboBox>().Single(t => t.Name == "PreferredGpu");
-                    Assert.Equal(0, gpu.SelectedIndex);
+                    if (gpu.ItemCount > 0) Assert.Equal(0, gpu.SelectedIndex);
                     if (gpu.ItemCount > 1)
                     {
                         gpu.SelectedIndex = 1;
