@@ -2,7 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using Microsoft.Win32;
 using System.Reflection;
-#if !BROWSER
+#if !BROWSER && !STORE_BUILD
 using Velopack;
 #endif
 
@@ -37,7 +37,7 @@ public sealed partial class Shell
         Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == "https" &&
         uri.UserInfo + uri.Query + uri.Fragment == "" ? uri : null;
 
-#if BROWSER
+#if BROWSER || STORE_BUILD
     Task UpdateOnExit() => Task.CompletedTask;
 #else
     async Task UpdateOnExit()
@@ -72,6 +72,9 @@ public sealed partial class Shell
 #endif
     Control SystemSettings()
     {
+#if STORE_BUILD
+        return Card(Label(L("Microsoft Store manages updates for this installation."), 13, "Muted"));
+#else
         var updates = new CheckBox { Content = L("Automatically install updates on exit"), IsEnabled = ReleaseSource(UpdateFeed) != null,
             IsChecked = ReleaseSource(UpdateFeed) != null && state.AutoUpdate };
         updates.IsCheckedChanged += (_,_) => { state.AutoUpdate = updates.IsChecked == true; Save(); };
@@ -97,6 +100,7 @@ public sealed partial class Shell
                 catch (Exception) { status.Text = "Windows could not register the file types."; }
             }));
         return Card(options);
+#endif
     }
 
     void OpenManifest(string path)

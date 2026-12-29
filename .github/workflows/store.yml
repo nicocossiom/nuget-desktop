@@ -1,0 +1,57 @@
+name: Microsoft Store MSIX
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Three-part release version
+        required: true
+        default: '1.1.0'
+      test_identity:
+        description: Use a local test identity (cannot submit)
+        type: boolean
+        default: false
+  push:
+    branches: [feature/package-distribution]
+    paths: ['src/**', 'tools/store/**', '.github/workflows/store.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            arch: x64
+          - runner: windows-11-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish native app and validate MSIX
+        shell: pwsh
+        env:
+          ARCH: ${{ matrix.arch }}
+          VERSION: ${{ inputs.version || '1.1.0' }}
+          TEST_IDENTITY: ${{ github.event_name == 'push' || inputs.test_identity }}
+          IDENTITY: ${{ vars.STORE_IDENTITY_NAME }}
+          PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          DISPLAY_NAME: ${{ vars.STORE_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          ./tools/store/pack.ps1 -Version $env:VERSION -Architecture $env:ARCH `
+            -IdentityName $env:IDENTITY -Publisher $env:PUBLISHER -PublisherDisplayName $env:DISPLAY_NAME `
+            -TestIdentity:($env:TEST_IDENTITY -eq 'true')
+      - uses: actions/upload-artifact@v4
+        with:
+          name: msix-${{ matrix.arch }}
+          path: artifacts/store/${{ matrix.arch }}/*.msix
+          if-no-files-found: error
+          retention-days: 7

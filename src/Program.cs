@@ -2,7 +2,7 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 #if BROWSER
 using Avalonia.Browser;
-#else
+#elif !STORE_BUILD
 using Velopack;
 #endif
 
@@ -42,7 +42,9 @@ public sealed partial class App : Application
         {
             if (e.ExceptionObject is Exception error) Diagnostics.Write(error);
         };
+#if !STORE_BUILD
         VelopackApp.Build().Run();
+#endif
         string? profile = null;
 #if AUTOMATION
         var endpoint = DesktopAutomation.Start(

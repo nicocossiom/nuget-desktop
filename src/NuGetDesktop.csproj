@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <DefineConstants Condition="'$(StoreBuild)' == 'true'">$(DefineConstants);STORE_BUILD</DefineConstants>
     <DefineConstants Condition="'$(StartupProbe)' == 'true'">$(DefineConstants);STARTUP_PROBE</DefineConstants>
     <WithAutomation Condition="'$(WithAutomation)' == '' and '$(Configuration)' == 'Release' and '$(RuntimeIdentifier)' != ''">false</WithAutomation>
     <PublishAot Condition="'$(PublishAot)' == '' and '$(Configuration)' == 'Release' and '$(WithAutomation)' == 'false' and '$(SelfContained)' != 'false'">true</PublishAot>
@@ -32,7 +33,7 @@
     <PackageReference Include="NuGet.Protocol" Version="6.14.4" />
     <ProjectReference Include="../inspection/NuGetDesktop.Inspection.csproj" />
     <ProjectReference Include="../markdown/Markdown.csproj" />
-    <PackageReference Include="Velopack" Version="1.2.161" />
+    <PackageReference Condition="'$(StoreBuild)' != 'true'" Include="Velopack" Version="1.2.161" />
   </ItemGroup>
   <ItemGroup Condition="'$(PublishAot)' == 'true'">
     <!-- NuGet.Protocol deserializes registry responses through Newtonsoft.Json reflection. -->
