@@ -43,7 +43,8 @@ overrides:
       - libXrandr
       - libXcursor
       - libXi
-      - openssl-libs
+      - libssl.so.3()(64bit)
+      - libcrypto.so.3()(64bit)
       - libicu
       - libz.so.1()(64bit)
 contents:

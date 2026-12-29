@@ -9,6 +9,9 @@
   <Folder Name="/markdown/">
     <Project Path="markdown/Markdown.csproj" />
   </Folder>
+  <Folder Name="/provider/">
+    <Project Path="provider/Provider.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/NuGetDesktop.csproj" />
   </Folder>
