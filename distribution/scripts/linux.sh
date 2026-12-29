@@ -46,3 +46,4 @@ apt-ftparchive -o APT::FTPArchive::Release::Origin="NuGet Desktop" -o APT::FTPAr
 mv "$temp/Release" .
 gpg --batch -u "$SIGNING_FINGERPRINT" --clearsign -o InRelease Release
 gpg --batch -u "$SIGNING_FINGERPRINT" --armor --detach-sign -o Release.gpg Release
+bash "$root/scripts/site.sh"
