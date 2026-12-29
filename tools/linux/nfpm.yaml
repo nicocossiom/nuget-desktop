@@ -1,5 +1,5 @@
 name: nuget-desktop
-arch: amd64
+arch: "${PACKAGE_ARCH}"
 platform: linux
 version: "${PACKAGE_VERSION}"
 version_schema: none

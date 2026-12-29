@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 env:
-  VERSION: 1.1.0-preview.1
+  VERSION: 1.1.0-preview.2
 
 jobs:
   package:
@@ -22,6 +22,12 @@ jobs:
             rid: osx-arm64
           - runner: ubuntu-24.04
             rid: linux-x64
+          - runner: ubuntu-24.04-arm
+            rid: linux-arm64
+          - runner: windows-latest
+            rid: win-x64
+          - runner: windows-11-arm
+            rid: win-arm64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     env:
@@ -33,6 +39,31 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
+      - name: Build and verify Windows packages
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./tools/package.ps1 -Version $env:VERSION -Rid $env:RID
+          New-Item -ItemType Directory dist
+          $base = "dist/NuGetDesktop-$env:VERSION-$env:RID"
+          $packages = "artifacts/$env:RID/packages-$env:VERSION"
+          Copy-Item "$packages/*-Setup.exe" "$base-Setup.exe"
+          Copy-Item "$packages/*-Portable.zip" "$base-Portable.zip"
+          Expand-Archive "$base-Portable.zip" portable
+          $exe = Get-ChildItem portable -Recurse -Filter NuGetDesktop.exe | Select-Object -First 1
+          if (!$exe) { throw 'Missing portable executable' }
+          $expected = if ($env:RID -eq 'win-arm64') { 0xAA64 } else { 0x8664 }
+          foreach ($name in 'NuGetDesktop.exe','libSkiaSharp.dll','libHarfBuzzSharp.dll','libonigwrap.dll') {
+            $bytes = [IO.File]::ReadAllBytes((Join-Path $exe.DirectoryName $name))
+            $pe = [BitConverter]::ToInt32($bytes, 0x3c)
+            if ([BitConverter]::ToUInt16($bytes, $pe + 4) -ne $expected) { throw "Wrong architecture in $name" }
+          }
+          $app = Start-Process $exe.FullName -PassThru
+          try {
+            if ($app.WaitForExit(10000)) { throw "App exited at startup with $($app.ExitCode)" }
+          } finally {
+            if (!$app.HasExited) { $app.Kill() }
+          }
       - name: Build and verify macOS installer
         if: runner.os == 'macOS'
         run: |
@@ -53,15 +84,27 @@ jobs:
           set -euo pipefail
           dotnet publish src -c Release -r "$RID" --self-contained -p:PublishAot=true -p:WithAutomation=false -p:DebugType=none -p:Version="$VERSION" -o artifacts/app
           cd "$RUNNER_TEMP"
-          curl -fsSL --retry 3 https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_x86_64.tar.gz -o nfpm.tar.gz
-          echo '494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15  nfpm.tar.gz' | sha256sum -c -
+          case "$RID:$(uname -m)" in
+            linux-x64:x86_64)
+              host=x86_64
+              digest=494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15 ;;
+            linux-arm64:aarch64)
+              host=arm64
+              digest=c8fbda66464c76d0dff238ac6edbca5d818c14b333a10611f7dd9a492b7cefde ;;
+            *) exit 1 ;;
+          esac
+          curl -fsSL --retry 3 "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_$host.tar.gz" -o nfpm.tar.gz
+          echo "$digest  nfpm.tar.gz" | sha256sum -c -
           tar xzf nfpm.tar.gz nfpm
           cd "$GITHUB_WORKSPACE"
           PATH="$RUNNER_TEMP:$PATH" bash tools/package-linux.sh "$VERSION" artifacts/app dist
+          test "$(dpkg-deb -f dist/*.deb Architecture)" = "$(dpkg --print-architecture)"
+          tar tzf dist/*.tar.gz | grep -Fx ./NuGetDesktop
           sudo apt-get update -qq
           sudo apt-get install -y rpm ./dist/*.deb
           test -x /usr/bin/nuget-desktop
           /opt/nuget-desktop/osslsigncode --version
+          test "$(rpm -qp --qf '%{ARCH}' dist/*.rpm)" = "$(uname -m)"
           rpm -K --nosignature dist/*.rpm
           rpm -qpl dist/*.rpm | grep -Fx /opt/nuget-desktop/NuGetDesktop
           sudo apt-get remove -y nuget-desktop
