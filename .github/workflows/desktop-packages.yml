@@ -1,14 +1,14 @@
-name: Build preview packages
+name: Build desktop packages
 on:
   workflow_dispatch:
   push:
-    branches: ['preview/**']
+    branches: ['release/**']
 
 permissions:
   contents: read
 
 env:
-  VERSION: 1.1.0-preview.2
+  VERSION: 1.1.0
 
 jobs:
   package:
@@ -43,12 +43,18 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          ./tools/package.ps1 -Version $env:VERSION -Rid $env:RID
+          ./tools/package.ps1 -Version $env:VERSION -Rid $env:RID -UpdateFeed https://github.com/nicocossiom/nuget-desktop
           New-Item -ItemType Directory dist
           $base = "dist/NuGetDesktop-$env:VERSION-$env:RID"
           $packages = "artifacts/$env:RID/packages-$env:VERSION"
           Copy-Item "$packages/*-Setup.exe" "$base-Setup.exe"
           Copy-Item "$packages/*-Portable.zip" "$base-Portable.zip"
+          $channel = if ($env:RID -eq 'win-arm64') { 'win-arm64' } else { 'win' }
+          $manifest = "$packages/releases.$channel.json"
+          $asset = (Get-Content $manifest -Raw | ConvertFrom-Json).Assets | Where-Object Type -eq 'Full'
+          if ($asset.Version -ne $env:VERSION) { throw 'Incorrect update version' }
+          Copy-Item $manifest dist
+          Copy-Item (Join-Path $packages $asset.FileName) dist
           Expand-Archive "$base-Portable.zip" portable
           $exe = Get-ChildItem portable -Recurse -Filter NuGetDesktop.exe | Select-Object -First 1
           if (!$exe) { throw 'Missing portable executable' }
@@ -99,18 +105,20 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           PATH="$RUNNER_TEMP:$PATH" bash tools/package-linux.sh "$VERSION" artifacts/app dist
           test "$(dpkg-deb -f dist/*.deb Architecture)" = "$(dpkg --print-architecture)"
+          test "$(dpkg-deb -f dist/*.deb Version)" = "$VERSION"
           tar tzf dist/*.tar.gz | grep -Fx ./NuGetDesktop
           sudo apt-get update -qq
           sudo apt-get install -y rpm ./dist/*.deb
           test -x /usr/bin/nuget-desktop
           /opt/nuget-desktop/osslsigncode --version
           test "$(rpm -qp --qf '%{ARCH}' dist/*.rpm)" = "$(uname -m)"
+          test "$(rpm -qp --qf '%{VERSION}-%{RELEASE}' dist/*.rpm)" = "$VERSION-1"
           rpm -K --nosignature dist/*.rpm
           rpm -qpl dist/*.rpm | grep -Fx /opt/nuget-desktop/NuGetDesktop
           sudo apt-get remove -y nuget-desktop
       - uses: actions/upload-artifact@v4
         with:
-          name: preview-${{ matrix.rid }}
+          name: desktop-${{ matrix.rid }}
           path: dist/
           if-no-files-found: error
           retention-days: 7

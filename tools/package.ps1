@@ -15,5 +15,7 @@ try {
     dotnet tool restore
     $icon = if ($IsWindows) { "src/Assets/NuGetDesktop.ico" } elseif ($IsMacOS) { "src/Assets/NuGetDesktop.icns" } else { "src/Assets/NuGetDesktop.png" }
     $packId = if ($IsWindows -and $Version -like '*-preview.*') { 'NuGetDesktopPreview' } else { 'NuGetDesktop' }
-    dotnet vpk pack --packId $packId --packTitle 'NuGet Desktop' --packAuthors 'Nicolás Cossío' --packVersion $Version --runtime $Rid --packDir $folder --mainExe $(if ($IsWindows) { 'NuGetDesktop.exe' } else { 'NuGetDesktop' }) --icon $icon --outputDir "$output/packages-$Version"
+    $channel = @()
+    if ($Rid -eq 'win-arm64') { $channel = @('--channel', 'win-arm64') }
+    dotnet vpk pack --packId $packId @channel --packTitle 'NuGet Desktop' --packAuthors 'Nicolás Cossío' --packVersion $Version --runtime $Rid --packDir $folder --mainExe $(if ($IsWindows) { 'NuGetDesktop.exe' } else { 'NuGetDesktop' }) --icon $icon --outputDir "$output/packages-$Version"
 } finally { Pop-Location }

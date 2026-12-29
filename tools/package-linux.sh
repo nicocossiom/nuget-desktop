@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# != 3 || ! $1 =~ ^([0-9]+[.][0-9]+[.][0-9]+)-preview[.]([0-9]+)$ ]]; then
-    echo "Usage: bash tools/package-linux.sh 1.1.0-preview.2 PUBLISH_DIR OUTPUT_DIR" >&2
+if [[ $# != 3 || ! $1 =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
+    echo "Usage: bash tools/package-linux.sh 1.1.0 PUBLISH_DIR OUTPUT_DIR" >&2
     exit 2
 fi
-version=${BASH_REMATCH[1]}
-preview=${BASH_REMATCH[2]}
+export PACKAGE_VERSION="$1"
 APP_DIR=$(realpath "$2")
 mkdir -p "$3"
 output=$(realpath "$3")
@@ -35,6 +34,6 @@ cp tools/linux/{nuget-desktop.desktop,nfpm.yaml} src/Assets/NuGetDesktop.png "$s
 cd "$stage"
 base="NuGetDesktop-$1-linux-$arch"
 tar -czf "$output/$base.tar.gz" -C app .
-PACKAGE_VERSION="$version~preview.$preview" PACKAGE_RELEASE="" nfpm package -f nfpm.yaml -p deb -t "$output/$base.deb"
-PACKAGE_VERSION="$version" PACKAGE_RELEASE="0.preview.$preview" nfpm package -f nfpm.yaml -p rpm -t "$output/$base.rpm"
+PACKAGE_RELEASE="" nfpm package -f nfpm.yaml -p deb -t "$output/$base.deb"
+PACKAGE_RELEASE="1" nfpm package -f nfpm.yaml -p rpm -t "$output/$base.rpm"
 (cd "$output" && sha256sum "$base.deb" "$base.rpm" "$base.tar.gz" > "$base.sha256")
