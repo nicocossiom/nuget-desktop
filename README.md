@@ -2,47 +2,66 @@
   <img src="src/Assets/NuGetDesktop.png" width="80" alt="">
 </p>
 <h1 align="center">NuGet Desktop</h1>
-<p align="center">Browse feeds, compare versions and publish NuGet packages from one desktop app.</p>
+<p align="center">Find NuGet packages, compare releases and inspect what ships inside a .nupkg.</p>
 <p align="center">
-  <a href="https://github.com/nicocossiom/nuget-desktop/releases/latest"><strong>Download</strong></a> ·
-  <a href="https://nicocossiom.github.io/nuget-desktop/">Web preview</a> ·
+  <a href="https://nicocossiom.github.io/nuget-desktop/"><strong>Open the web app</strong></a> ·
+  <a href="#get-the-app"><strong>Get the desktop app</strong></a> ·
   <a href="docs/architecture.md">Architecture</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a> ·
-  <a href="LICENSE">MIT license</a>
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
+<p align="center">
+  <a href="https://github.com/nicocossiom/nuget-desktop/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/nicocossiom/nuget-desktop"></a>
+  <a href="https://github.com/nicocossiom/nuget-desktop/releases"><img alt="Release downloads" src="https://img.shields.io/github/downloads/nicocossiom/nuget-desktop/total"></a>
+  <a href="CONTRIBUTING.md"><img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-512BD4"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/nicocossiom/nuget-desktop"></a>
 </p>
 
-![Searching nuget.org for Serilog with framework and package type filters](docs/images/browse.png)
+![Browsing nuget.org in dark mode with framework and package type filters](docs/images/browse.png)
 
-## Install
+## Get the app
 
-| Platform | Download |
+| Platform | How to get started |
 | --- | --- |
+| Web · desktop and mobile | [Open in your browser](https://nicocossiom.github.io/nuget-desktop/) · [Install as a web app](web/README.md#install-as-an-app) |
 | Windows x64 | [Installer](https://github.com/nicocossiom/nuget-desktop/releases/latest/download/NuGetDesktop-win-Setup.exe) · [Portable ZIP](https://github.com/nicocossiom/nuget-desktop/releases/latest/download/NuGetDesktop-win-Portable.zip) |
-| Linux x64 | [Tar archive](https://github.com/nicocossiom/nuget-desktop/releases/latest/download/NuGetDesktop-linux-x64.tar.gz) |
+| Linux x64 | [Tar archive](https://github.com/nicocossiom/nuget-desktop/releases/latest/download/NuGetDesktop-linux-x64.tar.gz) · [Build preview DEB and RPM packages](docs/packaging.md#linux-x64) |
+| macOS · Apple silicon and Intel | [Build a native installer on your Mac](docs/packaging.md#macos) · [Use the web app](https://nicocossiom.github.io/nuget-desktop/) |
 
-Both builds include the .NET runtime. On Windows, run the installer or extract the entire ZIP. On Linux, extract the archive and run `./NuGetDesktop` in a graphical session. The [release notes](https://github.com/nicocossiom/nuget-desktop/releases/latest) include checksums and platform requirements.
+The [stable downloads](https://github.com/nicocossiom/nuget-desktop/releases/latest) include the .NET runtime. Extract the entire ZIP or tar archive before launching. On Linux, run `./NuGetDesktop` from the extracted directory in a graphical session. [Verify the checksums](https://github.com/nicocossiom/nuget-desktop/releases/latest/download/SHA256SUMS.txt) before installing.
 
-Linux and macOS distributions include [osslsigncode](https://github.com/mtrojnar/osslsigncode) for embedded Authenticode signatures. Windows uses its built-in verifier. See [how trust is checked](docs/architecture.md#assembly-trust).
+**Use the web app** to explore public feeds or inspect local files. **Choose desktop** for private feeds, local folders, native signature checks, file extraction and publishing. The screenshots show the current web build. The stable desktop release may look different.
 
-## Try it
+## Explore a package
 
-- **Find a package.** Open nuget.org and press **Ctrl+K**. Try `Tags:"logging"` or filter by target framework and package type. Open results in tabs to keep your place.
-- **Check an upgrade.** Select **Compare versions** to see changes to dependencies, frameworks, metadata and archive contents. The Versions tab shows vulnerability and deprecation information when the feed provides it.
-- **Inspect a build.** Drop a `.nupkg` and its matching `.snupkg` onto **Inspect packages**. Search and extract files, preview Markdown and images, and explore assembly metadata and portable symbols.
-- **Review upgrades.** Compare public signatures across versions and expand dependencies by framework. Select a member under **Types** to read bundled XML documentation or copy its signature.
-- **Check package health.** Review signatures, metadata, deterministic build markers and Source Link coverage before publishing. Open **Sources** on a managed assembly to read embedded code or fetch a linked file. **Verify sources** compares file contents with compiler checksums and reports line-ending differences separately.
-- **Publish a batch.** Choose a destination, add packages and symbols, then review the resolved endpoints and version warnings. GitLab group feeds let you choose the destination project.
+[Open Serilog 4.3.0](https://nicocossiom.github.io/nuget-desktop/#Serilog/4.3.0) and select **Frameworks**. The highlighted targets have files in the package. The other targets can use compatible assets. Open **Dependencies** to see what your project would pull in for a particular framework.
 
-| Package details | Framework compatibility |
+| Framework compatibility | Package manifest |
 | --- | --- |
-| [![Package README, install command and downloads](docs/images/package.png)](docs/images/package.png) | [![Included and computed framework targets](docs/images/frameworks.png)](docs/images/frameworks.png) |
+| [![Included and compatible .NET targets](docs/images/frameworks.png)](docs/images/frameworks.png) | [![Inspecting Serilog.nuspec in the archive](docs/images/manifest.png)](docs/images/manifest.png) |
 
-## Connect a feed
+- **Find alternatives.** Try `Tags:"logging"` in **All packages**. Narrow results by source, framework, package type or prerelease status. Open candidates in tabs, save favorites and revisit recent packages.
+- **Add a dependency.** Read the README and license, then copy the .NET CLI command, PackageReference, Package Manager Console command or central package management entry.
+- **Review an upgrade.** Check **Versions** for vulnerability and deprecation notices when the feed provides them. **Compare versions** shows changes to public APIs, dependencies, target frameworks, metadata and files.
+- **Inspect a build.** Open **Inspect packages** and select a `.nupkg` with its matching `.snupkg`. Search files, preview Markdown and images, explore assembly types and read XML documentation alongside member signatures.
 
-Add a local folder, NuGet v2 feed or v3 index from the sidebar. For GitHub Packages or GitLab, open **Settings → Integrations**. Saved credentials use the operating system's credential store. You can turn off private package caching and remote images under **Settings → Package sources**.
+## Work with your own feeds on desktop
 
-## Build from source
+1. **Connect a source.** Add a local folder, NuGet v2 feed or v3 index from the sidebar. For GitHub Packages or GitLab, open **Settings → Integrations**. Saved credentials use the operating system’s credential store.
+2. **Check a package before shipping.** Review signatures, deterministic build markers, portable symbols and Source Link coverage. **Verify sources** compares source files with compiler checksums and reports line-ending differences separately.
+3. **Publish packages and symbols.** Choose one or more destinations, review the resolved endpoints and version warnings, then check the result for each upload. For a GitLab group feed, choose the destination project.
 
-With the .NET 10 SDK installed, run `dotnet run --project src`. See [Contributing](CONTRIBUTING.md) for tests and native builds.
+## Use it on a phone
+
+<img align="right" width="145" src="docs/images/mobile.png" alt="Serilog framework details in the narrow layout">
+
+Open the menu for search and feeds. Tap the numbered button to switch, open or close tabs. On a package page, expand **Package actions and details** to inspect files, compare versions or download the package.
+
+[Install the web app](web/README.md#install-as-an-app) and launch it once online so the inspector can finish downloading. You can then open local packages offline while the browser retains the cached files. Searching feeds still requires a connection. When an update is available, choose **Reload** or **Later**.
+
+<br clear="right">
+
+## Build and contribute
+
+Install the .NET 10 SDK and run `dotnet run --project src` from the repository root. See the [contributor guide](CONTRIBUTING.md) for tests, the [browser guide](web/README.md#run-locally) for WebAssembly setup and the [architecture guide](docs/architecture.md) for how the two apps share code.
 
 NuGet Desktop is an independent project by Nicolás Cossío. The application is [MIT licensed](LICENSE). See [attributions](NOTICE.txt) and [grammar licenses](markdown/Grammars/NOTICES.txt) for third-party material.

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=NuGet Desktop
+Comment=Browse, inspect and publish NuGet packages
+Exec=nuget-desktop
+Icon=nuget-desktop
+Terminal=false
+Categories=Development;

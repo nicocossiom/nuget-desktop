@@ -12,7 +12,30 @@ NuGet Desktop is a .NET 10 application that talks directly to package sources. A
 
 ## Runtime
 
-The solution has three runtime projects. The [desktop host](../src/NuGetDesktop.csproj) owns the window, package operations, accounts and persistence. The [inspection library](../inspection) reads archives and checks package health without UI dependencies. The [Markdown library](../markdown/Markdown.csproj) renders documents using Avalonia controls. It can run independently in the [preview app](../markdown-preview).
+The [desktop project](../src/NuGetDesktop.csproj) and [WebAssembly project](../web/Web.csproj) compile the same Avalonia pages, styles and navigation code. The web project includes the C# sources from `src` except the native title bar and test probes. Platform-specific code handles window controls, file access, credentials and network requests.
+
+```mermaid
+flowchart TD
+    Desktop["Native desktop"] --> Shared["Avalonia shell, workspace and package pages"]
+    Browser["Browser or installed web app"] --> Shared
+    Shared --> Catalog["Catalog and feed clients"]
+    Shared --> Inspection["Archive and assembly inspection"]
+    Shared --> Markdown["Markdown rendering"]
+    Desktop --> Services["OS credential store, file system and publishing"]
+    Browser --> Web["Browser storage, fetch and file picker"]
+```
+
+### Browser startup and offline access
+
+[boot.js](../web/wwwroot/boot.js) checks the deployment marker and loads the runtime. It can fetch gzip sidecars on static hosts, verify the decompressed bytes against the runtime manifest and reuse verified assemblies on subsequent launches. An ordinary browser tab defers the Markdown renderer and related libraries until a package is opened. An installed app loads them during an online launch to prepare for offline inspection.
+
+The [service worker](../web/wwwroot/service-worker.js) keeps launch files within the deployment path. Feed responses and credentials stay outside the application cache. If the version check fails, the app can open the local inspector from cached files. When the deployment changes, the user can reload immediately or keep working.
+
+[BrowserShell](../web/BrowserShell.cs) provides the browser UI integration. The public GitHub Pages build accepts anonymous HTTPS v3 feeds that allow cross-origin requests. It supports user-selected local packages. Publishing, native trust checks and folder extraction require desktop. See [browser storage and access](../web/README.md#browser-storage-and-access) for dedicated hosts and sign-in restrictions.
+
+### Desktop runtime
+
+The remaining sections describe the desktop implementation unless indicated otherwise. The [desktop host](../src/NuGetDesktop.csproj) owns the window, package operations, accounts and persistence. The [inspection library](../inspection) reads archives and checks package health without UI dependencies. The [Markdown library](../markdown/Markdown.csproj) renders documents using Avalonia controls. It can run independently in the [preview app](../markdown-preview).
 
 ```mermaid
 flowchart TB
@@ -53,6 +76,8 @@ When adding a feature, keep decisions about what to display in the page. [Catalo
 On Windows, startup reads the **Hardware acceleration** preference before Avalonia selects a renderer. Software rendering is the default to reduce graphics memory overhead. Users can enable acceleration under **Settings → Appearance**, leave **Preferred GPU** on **Automatic** or choose a [Windows graphics adapter](../src/GraphicsAdapters.cs), then restart. The app matches the saved adapter name at startup and falls back to the first adapter if it is missing. Identically named devices share one entry. Other platforms use their Avalonia defaults.
 
 ## Navigation
+
+The same workspace drives both layouts. Below 850 logical pixels, the menu opens the sidebar and the numbered tab button lists open documents. Resizing changes the navigation controls and preserves the tabs and their histories. Search sits below Back and Forward in the sidebar.
 
 A tab remembers how to **reopen a page**. [Workspace.cs](../src/Workspace.cs) gives each document a history of up to 50 routes and a cursor. Each route carries its title, icon, source information and an action that reconstructs the page.
 
@@ -246,12 +271,14 @@ Another user could publish the same version while the dialog is open. A registry
 
 [The packaging script](../tools/package.ps1) builds on the target operating system with Native AOT by default. When adding a dependency, exercise its code path in a published build. A passing test under the regular .NET runtime can miss a dynamic-code requirement, as the v3 download path illustrates.
 
-[DesktopServices.cs](../src/DesktopServices.cs) checks for updates at startup on eligible installed builds. The Windows release uses Velopack with public GitHub Releases. After downloading an update, the app checks the user's preference again on exit. Custom builds opt in with `-UpdateFeed`. Linux tar distributions are updated manually.
+[DesktopServices.cs](../src/DesktopServices.cs) checks for updates at startup on eligible installed builds. The Windows release uses Velopack with public GitHub Releases. After downloading an update, the app checks the user's preference again on exit. Custom builds opt in with `-UpdateFeed`. Linux tar distributions and [preview DEB and RPM packages](packaging.md#linux-x64) are updated manually. [The Linux packaging script](../tools/package-linux.sh) wraps the same published application with a command, icon and desktop launcher.
 
 ## Contributor map
 
 | Change | Start here | Regression coverage |
 | --- | --- | --- |
+| Responsive layout | [Shell](../src/Shell.cs) | [Responsive tests](../tests/ResponsiveTests.cs) |
+| Web startup and offline access | [Loader](../web/wwwroot/boot.js) and [service worker](../web/wwwroot/service-worker.js) | [Startup](../web/startup.browser.test.mjs) and [PWA](../web/pwa.browser.test.mjs) |
 | Tab behavior and history | [Workspace](../src/Workspace.cs) · [Title bar](../src/TitleBar.cs) | [Workspace tests](../tests/WorkspaceTests.cs) |
 | Search and package details | [Browse](../src/Browse.cs) · [Package pages](../src/PackagePages.cs) | [Desktop tests](../tests/Desktop.cs) |
 | README layout or selection | [Markdown view](../markdown/MarkdownView.cs) · [Selection](../markdown/Selection.cs) | [Renderer tests](../markdown-tests/MarkdownViewTests.cs) |

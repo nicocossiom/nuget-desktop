@@ -1,0 +1,59 @@
+name: nuget-desktop
+arch: amd64
+platform: linux
+version: "${PACKAGE_VERSION}"
+version_schema: none
+release: "${PACKAGE_RELEASE}"
+maintainer: Nicolás Cossío <nicocossiom@users.noreply.github.com>
+homepage: https://github.com/nicocossiom/nuget-desktop
+description: Browse, inspect, compare and publish NuGet packages.
+license: MIT
+section: devel
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.38)
+      - libstdc++6
+      - libfontconfig1
+      - libice6
+      - libsm6
+      - libx11-6
+      - libxext6
+      - libxrender1
+      - libxrandr2
+      - libxcursor1
+      - libxi6
+      - libssl3t64 | libssl3
+      - libicu78 | libicu76 | libicu74
+      - zlib1g
+  rpm:
+    depends:
+      - glibc >= 2.38
+      - libstdc++
+      - fontconfig
+      - libICE
+      - libSM
+      - libX11
+      - libXext
+      - libXrender
+      - libXrandr
+      - libXcursor
+      - libXi
+      - openssl-libs
+      - libicu
+      - libz.so.1()(64bit)
+contents:
+  - src: app
+    dst: /opt/nuget-desktop
+    type: tree
+  - src: /opt/nuget-desktop/NuGetDesktop
+    dst: /usr/bin/nuget-desktop
+    type: symlink
+  - src: nuget-desktop.desktop
+    file_info:
+      mode: 0644
+    dst: /usr/share/applications/nuget-desktop.desktop
+  - src: NuGetDesktop.png
+    file_info:
+      mode: 0644
+    dst: /usr/share/icons/hicolor/512x512/apps/nuget-desktop.png
