@@ -20,16 +20,19 @@
 
 ## Get the app
 
-| Platform | How to get started |
-| --- | --- |
-| Web · desktop and mobile | [Open in your browser](https://nicocossiom.github.io/nuget-desktop/) · [Install as a web app](web/README.md#install-as-an-app) |
-| Windows x64 | [Installer](https://github.com/nicocossiom/nuget-desktop/releases/latest/download/NuGetDesktop-win-Setup.exe) · [Portable ZIP](https://github.com/nicocossiom/nuget-desktop/releases/latest/download/NuGetDesktop-win-Portable.zip) |
-| Linux x64 | [Tar archive](https://github.com/nicocossiom/nuget-desktop/releases/latest/download/NuGetDesktop-linux-x64.tar.gz) · [DEB preview](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.1/NuGetDesktop-1.1.0-preview.1-linux-x64.deb) · [RPM preview](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.1/NuGetDesktop-1.1.0-preview.1-linux-x64.rpm) |
-| macOS | [Apple silicon PKG preview](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.1/NuGetDesktop-1.1.0-preview.1-osx-arm64.pkg) · [Intel PKG preview](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.1/NuGetDesktop-1.1.0-preview.1-osx-x64.pkg) |
+[Open the web app](https://nicocossiom.github.io/nuget-desktop/) on desktop or mobile, or [install it from your browser](web/README.md#install-as-an-app).
 
-**[1.1.0 Preview 1](https://github.com/nicocossiom/nuget-desktop/releases/tag/v1.1.0-preview.1)** includes unsigned installers for macOS and Linux. macOS may block the installers because they are not notarized. The RPM has not been tested on Fedora. See [installation and build instructions](docs/packaging.md) and [preview checksums](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.1/SHA256SUMS.txt).
+**Stable x64 downloads** · [Windows installer](https://github.com/nicocossiom/nuget-desktop/releases/latest/download/NuGetDesktop-win-Setup.exe) · [Windows portable ZIP](https://github.com/nicocossiom/nuget-desktop/releases/latest/download/NuGetDesktop-win-Portable.zip) · [Linux tar archive](https://github.com/nicocossiom/nuget-desktop/releases/latest/download/NuGetDesktop-linux-x64.tar.gz) · [Checksums](https://github.com/nicocossiom/nuget-desktop/releases/latest/download/SHA256SUMS.txt)
 
-The [stable downloads](https://github.com/nicocossiom/nuget-desktop/releases/latest) include the .NET runtime. Extract the entire ZIP or tar archive before launching. On Linux, run `./NuGetDesktop` from the extracted directory in a graphical session. [Verify the checksums](https://github.com/nicocossiom/nuget-desktop/releases/latest/download/SHA256SUMS.txt) before installing.
+### [1.1.0 Preview 2](https://github.com/nicocossiom/nuget-desktop/releases/tag/v1.1.0-preview.2)
+
+| Platform | x64 (Intel or AMD) | ARM64 (Apple silicon, Snapdragon, other Arm64) |
+| --- | --- | --- |
+| Windows | [Installer](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.2/NuGetDesktop-1.1.0-preview.2-win-x64-Setup.exe) · [ZIP](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.2/NuGetDesktop-1.1.0-preview.2-win-x64-Portable.zip) | [Installer](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.2/NuGetDesktop-1.1.0-preview.2-win-arm64-Setup.exe) · [ZIP](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.2/NuGetDesktop-1.1.0-preview.2-win-arm64-Portable.zip) |
+| Linux | [DEB](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.2/NuGetDesktop-1.1.0-preview.2-linux-x64.deb) · [RPM](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.2/NuGetDesktop-1.1.0-preview.2-linux-x64.rpm) · [Tar](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.2/NuGetDesktop-1.1.0-preview.2-linux-x64.tar.gz) | [DEB](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.2/NuGetDesktop-1.1.0-preview.2-linux-arm64.deb) · [RPM](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.2/NuGetDesktop-1.1.0-preview.2-linux-arm64.rpm) · [Tar](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.2/NuGetDesktop-1.1.0-preview.2-linux-arm64.tar.gz) |
+| macOS | [Intel PKG](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.2/NuGetDesktop-1.1.0-preview.2-osx-x64.pkg) | [Apple silicon PKG](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.2/NuGetDesktop-1.1.0-preview.2-osx-arm64.pkg) |
+
+These previews are unsigned. macOS may block the installers because they are not notarized. The RPMs have not been tested on Fedora. See [installation instructions](docs/packaging.md) and [preview checksums](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.2/SHA256SUMS.txt). All desktop downloads include the runtime.
 
 **Use the web app** to explore public feeds or inspect local files. **Choose desktop** for private feeds, local folders, native signature checks, file extraction and publishing. The screenshots show the current web build. The stable desktop release may look different.
 

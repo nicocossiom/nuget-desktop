@@ -271,7 +271,7 @@ Another user could publish the same version while the dialog is open. A registry
 
 [The packaging script](../tools/package.ps1) builds on the target operating system with Native AOT by default. When adding a dependency, exercise its code path in a published build. A passing test under the regular .NET runtime can miss a dynamic-code requirement, as the v3 download path illustrates.
 
-[DesktopServices.cs](../src/DesktopServices.cs) checks for updates at startup on eligible installed builds. The Windows release uses Velopack with public GitHub Releases. After downloading an update, the app checks the user's preference again on exit. Custom builds opt in with `-UpdateFeed`. Linux tar distributions and [preview DEB and RPM packages](packaging.md#linux-x64) are updated manually. [The Linux packaging script](../tools/package-linux.sh) wraps the same published application with a command, icon and desktop launcher.
+[DesktopServices.cs](../src/DesktopServices.cs) checks for updates at startup on eligible installed builds. The Windows release uses Velopack with public GitHub Releases. After downloading an update, the app checks the user's preference again on exit. Custom builds opt in with `-UpdateFeed`. The [preview workflow](../.github/workflows/preview.yml) builds on matching x64 and ARM64 runners for all three desktop platforms. Windows preview installers use a separate package ID from stable. Linux tar distributions and [preview DEB and RPM packages](packaging.md#linux) are updated manually. [The Linux packaging script](../tools/package-linux.sh) wraps the same published application with a command, icon and desktop launcher.
 
 ## Contributor map
 
