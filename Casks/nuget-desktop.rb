@@ -1,9 +1,9 @@
 cask "nuget-desktop" do
   arch arm: "arm64", intel: "x64"
 
-  version "1.1.0"
-  sha256 arm:   "20df10cfa79227bc871c1ac6ee4ddd6dcd3c17cd1e11f2ce06ed3321b55e3548",
-         intel: "f91b0d76f1965d2b4bacb8c29ebff98ba5c22097697f74ec8182a6f48b670970"
+  version "1.2.0"
+  sha256 arm:   "b804a114d3bccac9463729321a831d4b98314005c1e7c771668f6daeddc0c7c6",
+         intel: "ed882468978ae32559b2441e2560a9bb753a51b0b2b36a800a79492aa672f153"
 
   url "https://github.com/nicocossiom/nuget-desktop/releases/download/v#{version}/NuGetDesktop-#{version}-osx-#{arch}.dmg"
   name "NuGet Desktop"
