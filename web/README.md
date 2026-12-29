@@ -6,6 +6,17 @@ The browser build compiles the desktop sources and styles directly. It shares th
 
 Right-click a package or feed and choose **Open in new tab**, or middle-click it. App tabs share a running instance and its sign-ins. Turn on **Settings → Appearance → Use browser tabs** for separate instances. Existing app tabs stay accessible until closed. Links ending in `#Serilog/4.0.0` open that package version. Links to other feeds require the same enabled source in the destination browser.
 
+## Install as an app
+
+Open the HTTPS site in a regular browser window. Local development on localhost also works.
+
+- On Windows and Linux, use the install action in Chrome or Edge.
+- On macOS, use Safari’s Add to Dock or the Chromium install action.
+- On Android, choose Install app or Add to Home screen from the browser menu.
+- On iPhone and iPad, use Share → Add to Home Screen in Safari. Leave Open as Web App enabled when offered.
+
+Launch the installed app once online and allow the package inspector to download. The service worker saves launch files under this site’s path. The app opens the local inspector when the version check is unavailable. Feed search, remote packages and account services require a connection. Browser storage limits, private browsing and clearing site data can remove offline access.
+
 ## Run locally
 
 Use .NET 10 with the `wasm-tools` workload. From the worktree root, run
@@ -15,7 +26,13 @@ dotnet publish web -c Release -o web/bin/site
 python -m http.server 8080 --bind 127.0.0.1 --directory web/bin/site/wwwroot
 ```
 
-Open [the local explorer](http://127.0.0.1:8080/). The Python server is for functional testing and does not negotiate precompressed assets. For transfer measurements, serve the generated gzip or Brotli variants with the corresponding Content-Encoding header and original MIME type. For GitHub Pages use the contents of wwwroot as a static artifact, preserving the _framework directory. No API server or credentials are required.
+Open [the local explorer](http://127.0.0.1:8080/). For GitHub Pages, preserve the `_framework` directory and both `.wasm` and `.wasm.gz` files from the Release output. The loader can use the SDK’s gzip files even on a static server without content negotiation. It verifies the decompressed bytes against the runtime manifest and falls back to the original files when needed. No API server or credentials are required.
+
+Keep `version.txt` alongside `index.html`. The app checks it when the tab becomes visible, comes back online or has been open for 15 minutes. A change offers Reload or Later. The browser caches verified WebAssembly files per site path, removes obsolete entries and fetches missing or damaged files as needed. This cache excludes registry data and credentials. Keep the manifest, service worker, icons and scripts in the same directory structure as the Release output.
+
+Below 850 logical pixels, the hamburger opens navigation and the numbered button lists tabs. Use the list to create, select or close tabs. Resizing preserves open tabs.
+
+In a regular browser tab, the first package opened downloads the Markdown, diagram, SVG and syntax highlighting libraries. Package search can start without them. The loader uses the .NET 10 runtime’s internal lazy assembly API, so rerun the browser tests when upgrading the SDK.
 
 ## Browser storage and access
 
@@ -28,11 +45,15 @@ Open [the local explorer](http://127.0.0.1:8080/). The Python server is for func
 
 ## Validation
 
-With Chrome and Node installed, run the isolated vault test from the worktree root.
+After building the Release site above, run these tests from the worktree root with Chrome and Node installed.
 
 ```powershell
 npm.cmd install --prefix web/obj/smoke --no-save --ignore-scripts playwright-core@1.66.1
-node --test web/vault.browser.test.mjs
+node --test web/vault.browser.test.mjs web/startup.browser.test.mjs web/pwa.browser.test.mjs
 ```
+
+The PWA test uses a loopback project subpath, checks Chromium installability and shuts down the HTTP server before testing offline launch. It simulates installation events without installing into the operating system. Set `PWA_BROWSERS=chrome,msedge,webkit` to include Edge and Playwright WebKit when available.
+
+The startup test serves the local Release files to Chrome through intercepted requests at a project subpath. It counts cold-start response body bytes with and without gzip files, excludes feed traffic and checks deferred loading. Set `WEB_ROOT` to test another published wwwroot.
 
 Run `node --test web/preferences.test.mjs` to check merging across tabs and unavailable storage. Check the Release build in Chrome by browsing nuget.org, adding a CORS-enabled v3 feed, switching themes, opening package tabs in both modes and inspecting a local package. The publisher still reports trimming and native interop warnings for desktop APIs.

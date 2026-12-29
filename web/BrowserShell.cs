@@ -11,8 +11,20 @@ public sealed partial class Shell
     [System.Runtime.InteropServices.JavaScript.JSImport("globalThis.nugetRoute")]
     private static partial string PackageRoute();
 
+    [System.Runtime.InteropServices.JavaScript.JSImport("globalThis.nugetLoadRendering")]
+    private static partial Task LoadRendering();
+
+    [System.Runtime.InteropServices.JavaScript.JSImport("globalThis.nugetOfflineLaunch")]
+    private static partial bool OfflineLaunch();
+
     void OpenRoute()
     {
+        if (OfflineLaunch())
+        {
+            LocalPackages();
+            status.Text = L("Offline. Reconnect to search feeds.");
+            return;
+        }
         var parts = PackageRoute().Split('/');
         var address = parts.Length == 3 ? Uri.UnescapeDataString(parts[2]) : BrowserPreferences.PublicFeed;
         var feed = state.Sources.Find(f => f.Enabled && f.Address == address);
@@ -41,7 +53,6 @@ public sealed partial class Shell
 
     internal enum Frame { Windows, Mac, Linux }
     Image? titleIcon;
-    TextBlock? searchCaption;
     Avalonia.Platform.Storage.ILauncher Launcher => Host.Launcher;
     Avalonia.Input.IFocusManager? FocusManager => Host.FocusManager;
 
@@ -50,13 +61,15 @@ public sealed partial class Shell
     Control WithTitleBar(Control workspace, Frame frame)
     {
         titleIcon = new Image { Width = 28, Height = 28, Source = appIcon };
-        var search = Button("Search", () => Palette());
-        search.Content = Row(Glyph(SearchIcon, "Ink", 15), searchCaption = Label(L("Search"), 13));
-        search.Classes.Add("titleSearch");
         tabHost = TitleTabs();
-        var tools = Columns("Auto,*,Auto", TitleIdentity(titleIcon), tabHost, Row(search, inbox));
-        tools.ColumnSpacing = 18;
-        tools.Height = 38;
+        var tools = Columns("Auto,*,Auto", TitleIdentity(titleIcon), tabHost, inbox);
+        SizeChanged += (_, e) =>
+        {
+            bool compact = e.NewSize.Width < CompactWidth;
+            tools.ColumnSpacing = compact ? 2 : 18;
+            tools.Margin = new(compact ? 6 : 14, 4);
+        };
+        tools.Height = 40;
         tools.Margin = new(14, 4);
         var layout = new Grid { RowDefinitions = new("Auto,*") };
         layout.Children.Add(tools);

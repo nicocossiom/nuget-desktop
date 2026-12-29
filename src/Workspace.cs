@@ -22,6 +22,7 @@ public sealed partial class Shell
     bool restoring;
     readonly TabStrip strip = new() { Name = "WorkspaceTabs", Classes = { "documents" } };
     readonly StackPanel navigationTools = Row();
+    const double CompactWidth = 850;
     readonly Button sidebarToggle = new() { Name = "ToggleSidebar" };
     bool syncingTabs;
     Action? fitTabs;
@@ -88,13 +89,27 @@ public sealed partial class Shell
         restoring = true;
         try { Current.History[next].Open(); } finally { restoring = false; Tabs(); }
     }
-    StackPanel TitleIdentity(Image icon)
+    Grid TitleIdentity(Image icon)
     {
         var title = Label("NuGet Desktop", 14);
         title.VerticalAlignment = VerticalAlignment.Center;
         title.FontWeight = FontWeight.SemiBold;
         title.IsHitTestVisible = false;
-        return Row(icon, sidebarToggle, title);
+        var identity = Columns("Auto,Auto,Auto", icon, sidebarToggle, title);
+        identity.ColumnSpacing = 8;
+        SizeChanged += (_, e) =>
+        {
+            bool compact = e.NewSize.Width < CompactWidth;
+            Grid.SetColumn(icon, compact ? 1 : 0);
+            Grid.SetColumn(sidebarToggle, compact ? 0 : 1);
+            icon.Width = icon.Height = compact ? 24 : 28;
+            title.IsVisible = e.NewSize.Width >= (OperatingSystem.IsBrowser() ? 320 : 640);
+            sidebarToggle.Height = sidebarToggle.Width = compact ? 40 : 31;
+            sidebarToggle.Content = compact
+                ? Glyph("M2,4 H18 M2,10 H18 M2,16 H18", "Ink", 20)
+                : Glyph("M2,3 H18 V17 H2 Z M8,3 V17", "Ink", 17);
+        };
+        return identity;
     }
 
     void OpenInTab(Feed feed, string? id = null, string? version = null)
@@ -173,6 +188,7 @@ public sealed partial class Shell
         // Keep existing documents reachable when the user changes the preference.
         tabHost.IsVisible = !state.UseBrowserTabs || documents.Count > 1;
 #endif
+        HideTabs();
         syncingTabs = true;
         try
         {
@@ -227,6 +243,13 @@ public sealed partial class Shell
         finally { syncingTabs = false; }
     }
 
+    readonly Border tabLayer = new() { IsVisible = false };
+    void HideTabs()
+    {
+        tabLayer.IsVisible = false;
+        tabLayer.Child = null;
+    }
+
     Border TitleTabs()
     {
         strip.SelectionChanged += (_, _) =>
@@ -250,20 +273,56 @@ public sealed partial class Shell
         var more = ChromeButton("Tabs", "M3,7 L10,14 17,7", null, 15);
         more.IsVisible = false;
         more.Width = add.Width = 31;
-        var list = new MenuFlyout();
-        list.Opening += (_, _) =>
+        var arrow = more.Content;
+        var count = Label("", 12);
+        count.HorizontalAlignment = HorizontalAlignment.Center;
+        count.VerticalAlignment = VerticalAlignment.Center;
+        var badge = new Border { MinWidth = 21, Height = 21, CornerRadius = new(5), BorderThickness = new(1.6), Child = count };
+        badge.Bind(Border.BorderBrushProperty, badge.GetResourceObservable("Ink"));
+        more.Click += (_, _) =>
         {
-            list.Items.Clear();
+            if (tabLayer.IsVisible) { HideTabs(); return; }
+            CloseDrawer();
+            dismissPalette?.Invoke();
+            CloseFeeds();
+            var items = Stack(4);
+            var create = ActionButton("New tab", "M3,10 H17 M10,3 V17", () => { HideTabs(); NewTab(); });
+            create.Name = "CreateTab";
+            create.Height = 44;
+            create.HorizontalAlignment = HorizontalAlignment.Stretch;
+            items.Children.Add(create);
             for (int i = 0; i < documents.Count; i++)
             {
-                int slot = i;
-                var entry = new MenuItem { Header = Row(DocumentIcon(i), Label(DocumentTitle(i))) };
-                if (slot == selectedDocument) entry.Icon = Glyph(CheckMark);
-                entry.Click += (_, _) => strip.SelectedIndex = slot;
-                list.Items.Add(entry);
+                int index = i;
+                var title = Label(DocumentTitle(i));
+                title.TextTrimming = TextTrimming.CharacterEllipsis;
+                title.MaxLines = 1;
+                title.Margin = new(8, 0);
+                var select = Button("", () => { HideTabs(); strip.SelectedIndex = index; });
+                select.Name = "SelectTab";
+                select.Height = 44;
+                select.HorizontalAlignment = HorizontalAlignment.Stretch;
+                select.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                select.Content = Columns("Auto,*,Auto", DocumentIcon(i), title,
+                    i == selectedDocument ? Glyph(CheckMark, "Accent") : new Border());
+                AutomationProperties.SetName(select, DocumentTitle(i));
+                var close = ChromeButton("Close tab", "M4,4 L16,16 M16,4 L4,16", () => { HideTabs(); CloseTab(index); });
+                close.Name = "CloseListedTab";
+                close.Width = close.Height = 44;
+                close.IsVisible = documents.Count > 1;
+                items.Children.Add(Columns("*,Auto", select, close));
             }
+            var panel = Card(new ScrollViewer { Content = items });
+            panel.MaxWidth = 340;
+            panel.Margin = new(8);
+            panel.Padding = new(8);
+            panel.VerticalAlignment = VerticalAlignment.Top;
+            panel.HorizontalAlignment = HorizontalAlignment.Right;
+            panel.Width = Math.Min(340, Bounds.Width - 16);
+            tabLayer.Child = panel;
+            tabLayer.IsVisible = true;
+            create.Focus();
         };
-        more.Flyout = list;
         var group = Columns("*,Auto,Auto", viewport, add, more);
         group.HorizontalAlignment = HorizontalAlignment.Left;
         group.ColumnSpacing = 3;
@@ -272,7 +331,15 @@ public sealed partial class Shell
         fitTabs = () =>
         {
             double available = slot.Bounds.Width - 34;
-            if (available < 1 || strip.Items.Count == 0) return;
+            if (strip.Items.Count == 0) return;
+            bool compact = Bounds.Width < CompactWidth;
+            group.HorizontalAlignment = compact ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            add.IsVisible = !compact;
+            more.Width = more.Height = compact ? 40 : 31;
+            count.Text = documents.Count.ToString();
+            more.Content = compact ? badge : arrow;
+            viewport.IsVisible = !compact && available >= 90;
+            if (!viewport.IsVisible) { more.IsVisible = true; return; }
             more.IsVisible = strip.Items.Count * 120 > available;
             if (more.IsVisible) available -= 34;
             int visible = Math.Clamp((int)(available / 120), 1, strip.Items.Count);
@@ -286,6 +353,7 @@ public sealed partial class Shell
             }, Avalonia.Threading.DispatcherPriority.Loaded);
         };
         slot.SizeChanged += (_, _) => fitTabs();
+        SizeChanged += (_, _) => { HideTabs(); fitTabs(); };
         return slot;
     }
 
@@ -307,23 +375,57 @@ public sealed partial class Shell
         if (messages.Count > 50) messages.RemoveAt(50);
         inbox.Content = Row(Glyph(Bell, "Ink", 18), Label(messages.Count.ToString(), 12));
     }
-    void ConfigureWorkspace(Grid root)
+    readonly Border drawer = new() { IsVisible = false, ZIndex = 1 };
+    void CloseDrawer() => drawer.IsVisible = false;
+
+    void ConfigureWorkspace(Grid root, Border nav, Grid main)
     {
         var resize = new GridSplitter { Width = 5, Background = Brushes.Transparent, ResizeDirection = GridResizeDirection.Columns };
         Grid.SetColumn(resize, 1);
         root.Children.Add(resize);
+        bool compact = false;
+        Grid.SetColumnSpan(drawer, 3);
+        drawer.Bind(Border.BackgroundProperty, drawer.GetResourceObservable("Scrim"));
+        root.Children.Add(drawer);
+        nav.ZIndex = 2;
+        drawer.PointerPressed += (_, e) => { CloseDrawer(); e.Handled = true; };
+        nav.AddHandler(Avalonia.Controls.Button.ClickEvent, (_, _) => CloseDrawer(), Avalonia.Interactivity.RoutingStrategies.Bubble, true);
         void SizeRail()
         {
-            resize.IsVisible = root.Children[0].IsVisible = !state.HideSidebar;
-            root.ColumnDefinitions[0].MinWidth = state.HideSidebar ? 0 : 185;
-            root.ColumnDefinitions[0].MaxWidth = state.HideSidebar ? 0 : 365;
-            root.ColumnDefinitions[0].Width = new GridLength(state.HideSidebar ? 0 : Math.Clamp(state.SidebarWidth,185,365));
+            bool docked = !compact && !state.HideSidebar;
+            resize.IsVisible = docked;
+            nav.IsVisible = docked || drawer.IsVisible;
+            Grid.SetColumnSpan(nav, compact ? 3 : 1);
+            nav.HorizontalAlignment = compact ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+            nav.Width = compact ? 270 : double.NaN;
+            var column = root.ColumnDefinitions[0];
+            column.MinWidth = docked ? 185 : 0;
+            column.MaxWidth = docked ? 365 : 0;
+            column.Width = new GridLength(docked ? Math.Clamp(state.SidebarWidth,185,365) : 0);
         }
+        root.SizeChanged += (_, e) =>
+        {
+            bool narrow = e.NewSize.Width < CompactWidth;
+            main.Margin = e.NewSize.Width < 600 ? new(12, 0, 0, 0) : new(30, 0);
+            if (compact == narrow) return;
+            compact = narrow;
+            drawer.IsVisible = false;
+            SizeRail();
+        };
+        drawer.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty && compact) nav.IsVisible = drawer.IsVisible;
+        };
         SizeRail();
         resize.DragCompleted += (_, _) => { state.SidebarWidth = root.ColumnDefinitions[0].ActualWidth; Save(); };
         sidebarToggle.Classes.Add("chromeTool");
-        sidebarToggle.Content = Glyph("M2,3 H18 V17 H2 Z M8,3 V17", "Ink", 17);
-        sidebarToggle.Click += (_, _) => { state.HideSidebar = !state.HideSidebar; SizeRail(); Save(); };
+        sidebarToggle.Click += (_, _) =>
+        {
+            HideTabs();
+            if (compact) drawer.IsVisible = !drawer.IsVisible;
+            else { state.HideSidebar = !state.HideSidebar; Save(); }
+            SizeRail();
+        };
         ToolTip.SetTip(sidebarToggle, L("Toggle sidebar"));
         AutomationProperties.SetName(sidebarToggle, L("Toggle sidebar"));
         navigationTools.Spacing = 4;
@@ -334,9 +436,12 @@ public sealed partial class Shell
         inbox.Content = Glyph(Bell, "Ink", 18);
         ToolTip.SetTip(inbox,L("Notifications"));
         Avalonia.Automation.AutomationProperties.SetName(inbox,L("Notifications"));
-        var fly = new Flyout { Content = new ScrollViewer { Width = 350, MaxHeight = 400, Content = notices } };
+        var notifications = new ScrollViewer { Content = notices };
+        var fly = new Flyout { Content = notifications };
         fly.Opening += (_, _) =>
         {
+            notifications.Width = Math.Min(350, Bounds.Width - 56);
+            notifications.MaxHeight = Math.Min(400, Bounds.Height - 100);
             notices.Children.Clear();
             notices.Children.Add(Columns("*,Auto",Label(L("Notifications"),17), Button("Clear", () =>
             { messages.Clear(); inbox.Content = Glyph(Bell, "Ink", 18); fly.Hide(); })));

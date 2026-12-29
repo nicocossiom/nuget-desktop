@@ -13,7 +13,6 @@ public sealed partial class Shell
 {
     internal enum Frame { Windows, Mac, Linux }
     Image? titleIcon;
-    TextBlock? searchCaption;
 
     // Leave non-client hit testing to the platform.
     Control WithTitleBar(Control workspace, Frame frame)
@@ -30,34 +29,10 @@ public sealed partial class Shell
         Avalonia.Automation.AutomationProperties.SetName(titleIcon, "NuGet Desktop");
         WindowDecorationProperties.SetElementRole(sidebarToggle, WindowDecorationsElementRole.User);
         var tabs = TitleTabs();
-        shortcutHint = Label(state.Shortcuts.ContainsKey("Palette") ? ShortcutText("Palette") : mac ? "⌘ K" : "Ctrl K", 11, "Ink");
-        var key = new Border
-        {
-            Padding = new(5, 1), CornerRadius = new(4), BorderThickness = new(1,1,1,2), Child = shortcutHint,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        key.Bind(Border.BorderBrushProperty, key.GetResourceObservable("PanelEdge"));
-        key.Bind(Border.BackgroundProperty, key.GetResourceObservable("Raised"));
-        var content = Row(Glyph(SearchIcon, "Ink", 15), searchCaption = Label(L("Search"), 13), key);
-        content.Spacing = 7;
-        var search = new Button
-        {
-            Name = "TitleSearch", Classes = { "titleSearch" }, VerticalAlignment = VerticalAlignment.Center,
-            Content = content
-        };
-        var actions = Row(search, inbox);
+        var actions = Row(inbox);
         actions.Spacing = 6;
         actions.Margin = new(0, 0, mac ? 12 : 6, 0);
         WindowDecorationProperties.SetElementRole(actions, WindowDecorationsElementRole.User);
-        shortcutHint.TextWrapping = TextWrapping.NoWrap;
-        AutomationProperties.SetName(search, "Search packages and commands");
-        WindowDecorationProperties.SetElementRole(search, WindowDecorationsElementRole.User);
-        search.Click += (_, _) =>
-        {
-            if (dismissPalette != null) dismissPalette();
-            else Palette();
-        };
-
         Button Caption(WindowDecorationsElementRole role, string label, Action action)
         {
             var button = new Button { Name = role.ToString(), Classes = { "caption" }, Focusable = false };
@@ -92,12 +67,18 @@ public sealed partial class Shell
                 ? Columns("Auto,Auto,*,42,Auto", controls, identity, tabs, new Border(), actions)
                 : Columns("Auto,*,42,Auto,Auto", identity, tabs, new Border(), actions, controls)
         };
+        bar.SizeChanged += (_, e) =>
+        {
+            bool small = e.NewSize.Width < 540;
+            var grid = (Grid)bar.Child!;
+            grid.ColumnDefinitions[mac ? 3 : 2].Width = new GridLength(small ? 0 : 42);
+        };
         bar.Bind(Border.BackgroundProperty, bar.GetResourceObservable("Canvas"));
         bar.Bind(Border.BorderBrushProperty, bar.GetResourceObservable("Line"));
         WindowDecorationProperties.SetElementRole(bar, WindowDecorationsElementRole.TitleBar);
         bar.AddHandler(PointerPressedEvent, (_, _) =>
         {
-            if (!search.IsPointerOver) dismissPalette?.Invoke();
+            dismissPalette?.Invoke();
         }, RoutingStrategies.Tunnel);
         if (frame == Frame.Windows && OperatingSystem.IsWindows())
             InstallWindowsHitTest(bar, sidebarToggle, tabs.Child!, actions, controls);

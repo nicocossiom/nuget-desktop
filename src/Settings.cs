@@ -22,7 +22,7 @@ public sealed partial class Shell
         var tabs = new WrapPanel { Name = "SettingsSections" };
         var body = Stack(16);
         page.Children.Clear();
-        Add(Columns("*,Auto", PageHeading("Settings"), search), tabs, body);
+        Add(ResponsivePair(PageHeading("Settings"), search), tabs, body);
 
         var sections = new (string Id, string Title, string Keywords, Func<Control> View)[]
         {
@@ -104,6 +104,7 @@ public sealed partial class Shell
     Control AppearanceSettings()
     {
         var grid = new UniformGrid { Name = "ThemeChoices", Columns = 3, Margin = new(-6) };
+        grid.SizeChanged += (_, e) => grid.Columns = e.NewSize.Width < 420 ? 2 : 3;
         var accents = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
         foreach (var (id, name) in Themes.All.Select(p => (p.Id, p.Name)).Prepend((Themes.System, "System")))
         {
@@ -114,7 +115,7 @@ public sealed partial class Shell
                 Classes = { "swatch" },
                 Margin = new(6),
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                Content = Stack(6, ThemePreview(Themes.Resolve(id, state.Accent)), new TextBlock { Text = name, Margin = new(4, 0, 0, 2) }),
+                Content = Stack(6, ThemePreview(Themes.Resolve(id, state.Accent)), new TextBlock { Text = name, TextWrapping = TextWrapping.Wrap, Margin = new(4, 0, 0, 2) }),
                 IsChecked = state.Theme == id
             };
             AutomationProperties.SetName(choice, name);
@@ -238,9 +239,10 @@ public sealed partial class Shell
         panel.Children.Add(Card(Columns("*,Auto", Stack(4, Label(L("Group sources"), 17),
             Label(L("Separate local folders and remote feeds in the sidebar."), 13, "Muted")), group)));
         var list = Stack(0);
-        list.Children.Add(Columns("*,Auto", Label(L("Package sources"), 17),
+        list.Children.Add(ResponsivePair(Label(L("Package sources"), 17),
             ActionButton("Add source", "M2,10 H18 M10,2 V18", () => Edit(null), true)));
-        list.Children.Add(Row(Button("Import sources…", () => Transfer(false)), Button("Export sources…", () => Transfer(true))));
+        list.Children.Add(new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children =
+            { Button("Import sources…", () => Transfer(false)), Button("Export sources…", () => Transfer(true)) } });
         foreach (var feed in state.Sources.ToArray())
         {
             var current = feed;
@@ -264,7 +266,7 @@ public sealed partial class Shell
             var edit = ActionButton("Edit", Pencil, () => Edit(current));
             AutomationProperties.SetName(edit, "Edit " + feed.Name);
             Button primary;
-            var actions = Row();
+            var actions = new WrapPanel { ItemSpacing = 8, LineSpacing = 6 };
             if (feed.Local)
             {
                 var error = Label("", 13, "Fail");
@@ -298,15 +300,16 @@ public sealed partial class Shell
             actions.Children.Add(edit);
             actions.Children.Add(toggle);
             actions.VerticalAlignment = VerticalAlignment.Center;
-            var row = SettingRow(Columns("30,*,Auto", FeedIcon(feed), details, actions));
+            var row = SettingRow(ResponsivePair(Columns("30,*", FeedIcon(feed), details), actions, 520));
             row.Background = Brushes.Transparent;
             // Reserve both buttons’ space and keep them in the tab order.
             void RevealActions()
             {
-                var show = row.IsPointerOver || row.IsKeyboardFocusWithin;
+                var show = row.Bounds.Width is > 0 and < 520 || row.IsPointerOver || row.IsKeyboardFocusWithin;
                 primary.IsHitTestVisible = edit.IsHitTestVisible = show;
                 primary.Opacity = edit.Opacity = show ? 1 : 0;
             }
+            row.SizeChanged += (_, _) => RevealActions();
             row.PropertyChanged += (_, e) =>
             {
                 if (e.Property == IsPointerOverProperty || e.Property == IsKeyboardFocusWithinProperty) RevealActions();
@@ -640,7 +643,7 @@ public sealed partial class Shell
         var actions = Row(Button("Cancel", () => OpenSettings("Sources")),
             ActionButton("Save source", CheckMark, () => Apply(true), true));
         Add(Card(Stack(8, Label("Source name", 14), name, Label(OperatingSystem.IsBrowser() ? "HTTPS v3 index · The feed must allow cross-origin requests (CORS)." : "Service index or local folder", 14), address)),
-            auth, Columns("*,Auto", testConnection, actions));
+            auth, ResponsivePair(testConnection, actions));
         name.Focus();
     }
 }

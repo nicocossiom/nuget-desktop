@@ -139,15 +139,15 @@ public sealed partial class Shell : Window
             state.WindowWidth = Bounds.Width; state.WindowHeight = Bounds.Height;
             state.WindowX = Position.X; state.WindowY = Position.Y; Save();
         };
-        MinWidth = 900;
-        MinHeight = 620;
+        MinWidth = 320;
+        MinHeight = 300;
 #endif
         this.Bind(BackgroundProperty, new DynamicResourceExtension("Panel"));
         var root = new Grid { ColumnDefinitions = new("226,Auto,*") };
         var nav = new Border
         {
             Padding = new(14, 4, 14, 18),
-            Child = SidebarContent(),
+            Child = SidebarContent(frame),
             BorderThickness = new(0, 0, 1, 0)
         };
         nav.Bind(Border.BackgroundProperty, new DynamicResourceExtension("Canvas"));
@@ -156,7 +156,7 @@ public sealed partial class Shell : Window
         var main = new Grid { RowDefinitions = new("Auto,*,Auto"), Margin = new(30, 0) };
         Grid.SetColumn(main, 2);
         root.Children.Add(main);
-        ConfigureWorkspace(root);
+        ConfigureWorkspace(root, nav, main);
         main.Children.Add(Stack(4, busy, tokenNotices));
         scroll.Content = page;
         page.Margin = new(0, 26, 12, 24);
@@ -167,7 +167,9 @@ public sealed partial class Shell : Window
         status.Margin = new(0, 10, 0, 14);
         main.Children.Add(status);
         feedLayer.PointerPressed += (_, e) => { if (e.Source == feedLayer) { CloseFeeds(); e.Handled = true; } };
-        var workspace = new Grid { Children = { root, feedLayer, paletteLayer } };
+        tabLayer.Bind(Border.BackgroundProperty, new DynamicResourceExtension("Scrim"));
+        tabLayer.PointerPressed += (_, e) => { if (e.Source == tabLayer) { HideTabs(); e.Handled = true; } };
+        var workspace = new Grid { Children = { root, tabLayer, feedLayer, paletteLayer } };
         Content = new Grid { Children = { WithTitleBar(workspace, frame), publishLayer } };
         AddHandler(KeyDownEvent, (_, e) =>
         {
@@ -176,9 +178,22 @@ public sealed partial class Shell : Window
                 if (e.Key == Key.Escape) { e.Handled = true; dismissPublish?.Invoke(); }
                 return;
             }
+            if (tabLayer.IsVisible && e.Key == Key.Escape)
+            {
+                HideTabs();
+                e.Handled = true;
+                return;
+            }
             if (feedLayer.IsVisible)
             {
                 if (e.Key == Key.Escape) { CloseFeeds(); e.Handled = true; }
+                return;
+            }
+            if (e.Key == Key.Escape && drawer.IsVisible && !paletteLayer.IsVisible)
+            {
+                CloseDrawer();
+                sidebarToggle.Focus();
+                e.Handled = true;
                 return;
             }
             if (recording != null) { e.Handled = true; recording(e); return; }
@@ -317,11 +332,34 @@ public sealed partial class Shell : Window
         Add(PageHeading(title));
     }
 
-    Control SidebarContent()
+    TextBlock? searchCaption;
+    Control SidebarContent(Frame frame)
     {
-        DockPanel.SetDock(navigationTools, Dock.Top);
+        shortcutHint = Label(state.Shortcuts.ContainsKey("Palette") ? ShortcutText("Palette") : frame == Frame.Mac ? "⌘ K" : "Ctrl K", 11, "Ink");
+        var key = new Border
+        {
+            Padding = new(5, 1), CornerRadius = new(4), BorderThickness = new(1,1,1,2), Child = shortcutHint,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        key.Bind(Border.BorderBrushProperty, key.GetResourceObservable("PanelEdge"));
+        key.Bind(Border.BackgroundProperty, key.GetResourceObservable("Raised"));
+        var content = Columns("Auto,*,Auto", Glyph(SearchIcon, "Ink", 15), searchCaption = Label(L("Search"), 13), key);
+        content.ColumnSpacing = 7;
+        var search = new Button
+        {
+            Name = "SidebarSearch", Classes = { "sidebarSearch" }, VerticalAlignment = VerticalAlignment.Center,
+            Content = content
+        };
+        search.HorizontalAlignment = HorizontalAlignment.Stretch;
+        searchCaption.VerticalAlignment = VerticalAlignment.Center;
+        shortcutHint.TextWrapping = TextWrapping.NoWrap;
+        Avalonia.Automation.AutomationProperties.SetName(search, "Search packages and commands");
+        search.Click += (_, _) => Palette();
+        var header = Stack(8, navigationTools, search);
+        header.Margin = new(0, 0, 0, 8);
+        DockPanel.SetDock(header, Dock.Top);
         DockPanel.SetDock(footer, Dock.Bottom);
-        return new DockPanel { Children = { navigationTools, footer, new ScrollViewer { Content = sidebar } } };
+        return new DockPanel { Children = { header, footer, new ScrollViewer { Content = sidebar } } };
     }
 
     void Navigation()

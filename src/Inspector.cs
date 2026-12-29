@@ -304,9 +304,24 @@ public sealed partial class Shell
             TreeAction("Collapse all", "M4,9 L10,4 16,9 M4,17 L10,12 16,17", false));
         treeTools.ColumnSpacing = 7;
         var split = new GridSplitter { ResizeDirection = GridResizeDirection.Columns, Width = 6, HorizontalAlignment = HorizontalAlignment.Center };
-        var grid = Columns("2*,12,3*", Above(treeTools, tree), split, Card(Above(title, body)));
-        grid.ColumnDefinitions[0].MinWidth = 216;
-        grid.ColumnDefinitions[2].MinWidth = 220;
+        var files = Above(treeTools, tree);
+        var viewer = Card(Above(title, body));
+        var grid = Columns("2*,12,3*", files, split, viewer);
+        grid.SizeChanged += (_, e) =>
+        {
+            bool stack = e.NewSize.Width < 510;
+            if (grid.RowDefinitions.Count == (stack ? 2 : 1)) return;
+            grid.RowDefinitions = new(stack ? "2*,3*" : "*");
+            grid.RowSpacing = stack ? 12 : 0;
+            grid.MinHeight = stack ? 450 : 240;
+            grid.ColumnDefinitions[0].MinWidth = stack ? 0 : 216;
+            grid.ColumnDefinitions[2].MinWidth = stack ? 0 : 220;
+            split.IsVisible = !stack;
+            Grid.SetColumnSpan(files, stack ? 3 : 1);
+            Grid.SetColumn(viewer, stack ? 0 : 2);
+            Grid.SetColumnSpan(viewer, stack ? 3 : 1);
+            Grid.SetRow(viewer, stack ? 1 : 0);
+        };
 
         var metadata = new Expander { Header = L("Package metadata"), HorizontalAlignment = HorizontalAlignment.Stretch };
         metadata.Expanded += (_, _) =>
@@ -353,7 +368,7 @@ public sealed partial class Shell
         var extractAll = ActionButton("Extract all…", Down, () => Extract(""));
         extractAll.IsVisible = !OperatingSystem.IsBrowser();
         ToolTip.SetTip(extractAll, L("Select a folder for the extracted package files."));
-        Add(Columns("*,Auto", Label($"{package.FileName}   ·   {FileSize(package.Length)}   ·   {sizes.Count} {L("files")}", 14, "Muted"),
+        Add(ResponsivePair(Label($"{package.FileName}   ·   {FileSize(package.Length)}   ·   {sizes.Count} {L("files")}", 14, "Muted"),
             Row(extractAll, analyze)), metadata);
         grid.MinHeight = 240;
         var inspector = page;

@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 
 namespace NuGetDesktop;
 
@@ -94,9 +95,9 @@ public sealed partial class Shell
         {
             var publish = ActionButton("Publish package", Upload, () => ShowPublish(destination));
             ToolTip.SetTip(publish, $"Choose or drop a .nupkg to review before publishing to {destination.Name}");
-            Add(Columns("*,Auto", PageHeading(title, source), Row(modes, publish)));
+            Add(ResponsivePair(PageHeading(title, source), Row(modes, publish), 610));
         }
-        else Add(Columns("*,Auto", PageHeading(title, source), modes));
+        else Add(ResponsivePair(PageHeading(title, source), modes, 360));
         if (source != null)
         {
             var address = Label(source.Address, 13, "Muted");
@@ -233,7 +234,7 @@ public sealed partial class Shell
         help.Flyout = examples;
         var bar = Columns("*,Auto,Auto", search, help, submit);
         var ordering = Row(Label(L("Sort loaded by"), 13, "Muted"), sort);
-        var top = Columns("*,Auto", count, ordering);
+        var top = ResponsivePair(count, ordering);
         if (home)
         {
             var options = new WrapPanel { ItemSpacing = 14, LineSpacing = 6 };
@@ -248,9 +249,36 @@ public sealed partial class Shell
         {
             var filters = Stack(8, Label(L("Feeds"), 16), scope, targets, Label(L("Package type"), 16), choices, preview, exact, advanced, reset);
             var fixedFilters = new ScrollViewer { Name = "Filters", Width = 212, Margin = new(0, 26, 16, 20), Content = filters };
-            bar.AttachedToVisualTree += (_, _) => rail.Content = fixedFilters;
-            bar.DetachedFromVisualTree += (_, _) => { if (rail.Content == fixedFilters) rail.Content = null; };
-            Add(bar);
+            var inline = new Expander { Name = "BrowseFilters", Header = L("Filters"), HorizontalAlignment = HorizontalAlignment.Stretch };
+            var body = (Grid)rail.Parent!;
+            void ArrangeFilters(object? sender, SizeChangedEventArgs? args)
+            {
+                bool narrow = body.Bounds.Width < 600;
+                inline.IsVisible = narrow;
+                if (narrow && inline.Content == null)
+                {
+                    rail.Content = null;
+                    fixedFilters.Content = null;
+                    inline.Content = filters;
+                }
+                else if (!narrow && rail.Content != fixedFilters)
+                {
+                    inline.Content = null;
+                    fixedFilters.Content = filters;
+                    rail.Content = fixedFilters;
+                }
+            }
+            bar.AttachedToVisualTree += (_, _) =>
+            {
+                body.SizeChanged += ArrangeFilters;
+                ArrangeFilters(null, null);
+            };
+            bar.DetachedFromVisualTree += (_, _) =>
+            {
+                body.SizeChanged -= ArrangeFilters;
+                if (rail.Content == fixedFilters) rail.Content = null;
+            };
+            Add(bar, inline);
         }
         if (enabled.Length == 0)
         {
@@ -414,7 +442,7 @@ public sealed partial class Shell
                     var number = offset / pageSize + 1;
                     var caption = known ? $"Page {number:N0} of {pages:N0}" : $"Page {number:N0} · total unavailable";
                     if (known) count.Text = $"{total:N0} packages" + (request.Advanced != null || request.Framework != null || request.Type != 0 ? " before local filters" : "") + $"  ·  {found} shown";
-                    var pager = Row(prev, Label(caption), following);
+                    var pager = new WrapPanel { ItemSpacing = 8, LineSpacing = 6, Children = { prev, Label(caption), following } };
                     pager.HorizontalAlignment = HorizontalAlignment.Center;
                     footer.Children.Add(pager);
                 }
@@ -497,7 +525,9 @@ public sealed partial class Shell
         var description = Label(m.Description, 14);
         description.MaxLines = 2;
         description.TextTrimming = TextTrimming.CharacterEllipsis;
-        var info = Stack(6, Columns("*,Auto", title, Chip(id.Version.ToNormalizedString())), description, facts);
+        var version = Chip(id.Version.ToNormalizedString());
+        version.HorizontalAlignment = HorizontalAlignment.Left;
+        var info = Stack(6, ResponsivePair(title, version, 320), description, facts);
         if (!string.IsNullOrWhiteSpace(m.Authors) && m.Authors != "--")
             info.Children.Insert(1, Label(m.Authors, 13, "Muted"));
         var badges = new WrapPanel { ItemSpacing = 6, LineSpacing = 4 };
@@ -548,13 +578,15 @@ public sealed partial class Shell
     void Palette(bool commandsOnly)
     {
         if (paletteLayer.IsVisible) return;
+        CloseDrawer();
+        HideTabs();
         var previous = FocusManager?.GetFocusedElement();
         var scoped = currentQuery?.Invoke();
         var box = new TextBox { Name = "PaletteSearch", PlaceholderText = "Search packages or type > for commands" };
         var results = new ListBox
         {
             Name = "PaletteResults",
-            Height = 278,
+            MaxHeight = 278,
             Background = Brushes.Transparent,
             Classes = { "commands" },
             ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<string>((name, _) =>
@@ -563,10 +595,14 @@ public sealed partial class Shell
                 return Row(feed == null ? Glyph(commandIcons.GetValueOrDefault(name, name.StartsWith("Publish") ? Upload : name.StartsWith("Open") ? Folder : SearchIcon)) : FeedIcon(feed), Label(name));
             })
         };
-        var surface = Card(Stack(10, box, results, Label($"{ShortcutText("Previous")} / {ShortcutText("Next")}  Navigate      {ShortcutText("Accept")}  Select      {ShortcutText("Dismiss")}  Clear or close", 12, "Muted")));
+        var hint = Label($"{ShortcutText("Previous")} / {ShortcutText("Next")}  Navigate      {ShortcutText("Accept")}  Select      {ShortcutText("Dismiss")}  Clear or close", 12, "Muted");
+        var content = new Grid { RowDefinitions = new("Auto,*,Auto"), RowSpacing = 10, Children = { box, results, hint } };
+        Grid.SetRow(results, 1);
+        Grid.SetRow(hint, 2);
+        var surface = Card(content);
         surface.BorderBrush = Brush("PopupEdge");
-        surface.Width = 560;
-        surface.Margin = new(0, 6, 0, 0);
+        surface.MaxWidth = 560;
+        surface.Margin = new(8, 6);
         surface.VerticalAlignment = VerticalAlignment.Top;
         paletteLayer.Background = Brush("Scrim");
         paletteLayer.Child = surface;
@@ -612,7 +648,14 @@ public sealed partial class Shell
             run();
         }
         box.TextChanged += (_, _) => Filter();
-        results.DoubleTapped += (_, _) => Accept();
+        results.Tapped += (_, e) =>
+        {
+            if (e.Source is Visual target && target.FindAncestorOfType<ListBoxItem>(includeSelf: true) is { } item)
+            {
+                results.SelectedIndex = results.IndexFromContainer(item);
+                Accept();
+            }
+        };
         surface.AddHandler(KeyDownEvent, (_, e) =>
         {
             if (gestures["Dismiss"].Matches(e))

@@ -10,6 +10,20 @@ using Avalonia.VisualTree;
 [Collection("Avalonia")]
 public class WorkspaceTests(DesktopFixture fixture)
 {
+    [Theory]
+    [InlineData("light", "#191919", "#FFFFFF", "#B8001C")]
+    [InlineData("dark", "#FFFFFF", "#000000", "#D8364E")]
+    public void ThemeDefaultsAndExplicitAccents(string theme, string accent, string foreground, string crimson)
+    {
+        var defaults = new Preferences();
+        Assert.Equal(Themes.System, defaults.Theme);
+        var palette = Themes.Resolve(theme, defaults.Accent);
+        Assert.Equal(accent, palette.Accent);
+        Assert.Equal(foreground, palette.OnAccent);
+        Assert.Equal(crimson, Themes.Resolve(theme, "red").Accent);
+        Assert.Equal("#123456", Themes.Resolve(theme, "#123456").Accent);
+    }
+
     [Fact]
     public void NewProfilesNeverTargetUserSettings()
     {
@@ -124,7 +138,7 @@ public class WorkspaceTests(DesktopFixture fixture)
                 Assert.Equal(0, tabs.SelectedIndex);
                 Press((Control)tabs.Items[1]!);
                 Assert.Equal(1, tabs.SelectedIndex);
-                Assert.True(Get("TitleSearch").Bounds.Width < 175);
+                Assert.True(Get("SidebarSearch").TranslatePoint(default, window)!.Value.Y >= Get("Back").TranslatePoint(default, window)!.Value.Y + Get("Back").Bounds.Height);
                 Assert.True(Get("Back").TranslatePoint(default, window)!.Value.Y >= 44);
                 for (int i = 0; i < 5; i++) Click("NewTab");
                 await Task.Delay(80);

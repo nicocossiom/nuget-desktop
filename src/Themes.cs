@@ -64,13 +64,12 @@ public static class Themes
             "#DEDEDE",
             "#191919",
             "#666666",
-            "#B8001C",
+            "#191919",
             "#FFFFFF",
             "#3E7D2C",
             "#C4001F",
             "#A67C00"
         ),
-        // VS Code's Dark+ colours with the Crimson (the "dark-plus" of 0.8.0-dev builds is unknown now, so it falls back to this)
         new(
             "dark",
             "Dark",
@@ -81,8 +80,8 @@ public static class Themes
             "#3C3C3C",
             "#D4D4D4",
             "#9D9D9D",
-            "#D8364E",
             "#FFFFFF",
+            "#000000",
             "#89D185",
             "#F48771",
             "#CCA700"

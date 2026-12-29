@@ -83,6 +83,20 @@ public sealed partial class Shell
         return box;
     }
 
+    static Grid ResponsivePair(Control first, Control second, double breakpoint = 480)
+    {
+        var grid = Columns("*,Auto", first, second);
+        grid.RowDefinitions = new("Auto,Auto");
+        grid.SizeChanged += (_, e) =>
+        {
+            bool stack = e.NewSize.Width < breakpoint;
+            Grid.SetColumn(second, stack ? 0 : 1);
+            Grid.SetRow(second, stack ? 1 : 0);
+            grid.RowSpacing = stack ? 8 : 0;
+        };
+        return grid;
+    }
+
     static Grid Columns(string widths, params Control[] children)
     {
         var grid = new Grid { ColumnDefinitions = new(widths) };

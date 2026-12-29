@@ -10,6 +10,7 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <WasmBuildNative>true</WasmBuildNative>
     <WasmNativeStrip>true</WasmNativeStrip>
+    <EmccLinkOptimizationFlag Condition="'$(Configuration)' == 'Release'">-Oz</EmccLinkOptimizationFlag>
     <PublishTrimmed>true</PublishTrimmed>
     <TrimMode>partial</TrimMode>
   </PropertyGroup>
@@ -17,6 +18,8 @@
     <TrimmableAssembly Include="NuGetDesktop;NuGetDesktop.Markdown;NuGetDesktop.Inspection" />
     <Compile Include="../src/*.cs" Exclude="../src/StartupProbe.cs;../src/RegistryProbe.cs;../src/TitleBar.cs" />
     <AvaloniaXaml Include="../src/*.axaml" Link="%(Filename)%(Extension)" />
+    <Content Include="../src/Assets/NuGetDesktop.png" Link="wwwroot/icon-512.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../src/Assets/NuGetDesktop.svg" Link="wwwroot/icon.svg" CopyToOutputDirectory="PreserveNewest" />
     <AvaloniaResource Include="../src/Assets/NuGetDesktop.png" Link="Assets/NuGetDesktop.png" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.6" />
     <PackageReference Include="Avalonia.Browser" Version="12.1.6" />
@@ -27,4 +30,13 @@
     <ProjectReference Include="../inspection/NuGetDesktop.Inspection.csproj" />
     <ProjectReference Include="../markdown/Markdown.csproj" />
   </ItemGroup>
+  <Target Name="WriteWebVersion" AfterTargets="Publish">
+    <PropertyGroup>
+      <WebRoot>$(PublishDir)wwwroot/</WebRoot>
+    </PropertyGroup>
+    <GetFileHash Files="$(WebRoot)_framework/dotnet.js;$(WebRoot)main.js;$(WebRoot)preferences.js;$(WebRoot)vault.js;$(WebRoot)index.html;$(WebRoot)boot.js;$(WebRoot)app.webmanifest;$(WebRoot)service-worker.js">
+      <Output TaskParameter="Items" ItemName="VersionFiles" />
+    </GetFileHash>
+    <WriteLinesToFile File="$(WebRoot)version.txt" Lines="@(VersionFiles->'%(FileHash)')" Overwrite="true" />
+  </Target>
 </Project>

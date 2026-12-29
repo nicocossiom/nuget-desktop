@@ -350,16 +350,15 @@ public class Desktop(DesktopFixture desktopFixture)
                 Button Get(string id) => demo.GetVisualDescendants().OfType<Button>().Single(b => b.Name == id);
                 double Left(Button b) => b.TranslatePoint(default, demo)!.Value.X;
                 var buttons = new[] { Get("CloseButton"), Get("MinimizeButton"), Get("MaximizeButton") };
-                var searchButton = Get("TitleSearch");
+                var searchButton = Get("SidebarSearch");
                 Assert.Contains(searchButton.GetVisualDescendants().OfType<TextBlock>(),
                     t => t.Text == "Search");
                 Assert.Contains(searchButton.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == (frame == Shell.Frame.Mac ? "⌘ K" : "Ctrl K"));
                 foreach (var button in buttons)
                 {
                     Assert.Single(button.GetVisualDescendants().OfType<PathIcon>());
-                    Assert.True(frame == Shell.Frame.Mac
-                        ? Left(button) + button.Bounds.Width < Left(searchButton)
-                        : Left(button) > Left(searchButton) + searchButton.Bounds.Width);
+                    Assert.True(button.TranslatePoint(default, demo)!.Value.Y + button.Bounds.Height
+                        <= searchButton.TranslatePoint(default, demo)!.Value.Y);
                 }
                 Assert.True(frame == Shell.Frame.Mac ? Left(buttons[0]) < Left(buttons[1]) : Left(buttons[0]) > Left(buttons[1]));
                 searchButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

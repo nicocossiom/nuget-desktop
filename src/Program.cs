@@ -109,6 +109,11 @@ public sealed partial class App : Application
             var state = BrowserPreferences.Load();
             Themes.Apply(this, state.Theme, state.Accent, state.AccentSelection);
             browser.MainView = new Shell(state, "");
+            if (PlatformSettings != null)
+                PlatformSettings.ColorValuesChanged += (_, _) =>
+                {
+                    if (state.Theme == Themes.System && browser.MainView is Shell shell) shell.ApplyAppearance();
+                };
         }
 #else
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)

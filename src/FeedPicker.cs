@@ -25,8 +25,8 @@ public sealed partial class Shell
         label.TextTrimming = TextTrimming.CharacterEllipsis;
         var entries = Stack(3);
         var body = Stack(10);
-        var panel = Card(body);
-        panel.Width = 465;
+        var panel = Card(new ScrollViewer { Content = body });
+        panel.MaxWidth = 465;
         panel.HorizontalAlignment = HorizontalAlignment.Left;
         panel.VerticalAlignment = VerticalAlignment.Top;
         panel.BorderBrush = Brush("PopupEdge");
@@ -91,7 +91,7 @@ public sealed partial class Shell
             shortcuts.Children.Add(Button("Remote", () => Select(f => !f.Local)));
         }
         shortcuts.Children.Add(Button("None", () => Select(_ => false)));
-        body.Children.Add(Columns("*,Auto", Label("Search feeds", 17), shortcuts));
+        body.Children.Add(ResponsivePair(Label("Search feeds", 17), shortcuts, 380));
         body.Children.Add(new ScrollViewer { MaxHeight = 210, Content = entries });
         body.Children.Add(Columns("*,Auto", summary, Row(Button("Cancel", CloseFeeds), confirm)));
         return toggle;

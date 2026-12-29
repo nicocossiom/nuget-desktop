@@ -106,6 +106,7 @@ public sealed partial class Shell
             versionField.Margin = new(24, 0, 0, 0);
             versionField.VerticalAlignment = VerticalAlignment.Center;
             var header = Columns("76,*,Auto", mark, heading, versionField);
+            header.RowDefinitions = new("Auto,Auto");
             header.HorizontalAlignment = HorizontalAlignment.Left;
             Add(header);
             var targets = new WrapPanel { Name = "PackageTargets", ItemSpacing = 6, LineSpacing = 6, IsVisible = false };
@@ -164,6 +165,11 @@ public sealed partial class Shell
             layout.RowDefinitions = new("Auto,Auto");
             layout.SizeChanged += (_, e) =>
             {
+                bool phone = e.NewSize.Width < 540;
+                Grid.SetColumn(versionField, phone ? 0 : 2);
+                Grid.SetColumnSpan(versionField, phone ? 2 : 1);
+                Grid.SetRow(versionField, phone ? 1 : 0);
+                versionField.Margin = phone ? new(0, 10, 0, 0) : new(24, 0, 0, 0);
                 bool narrow = e.NewSize.Width < 790;
                 if (compact == narrow) return;
                 compact = narrow;
@@ -222,6 +228,10 @@ public sealed partial class Shell
             };
             status.Text = "Opening package for inspection    ·    Esc to cancel";
             var package = await Task.Run(() => catalog.OpenVersion(current.Identity, token), token);
+#if BROWSER
+            token.ThrowIfCancellationRequested();
+            await LoadRendering();
+#endif
             token.ThrowIfCancellationRequested();
             status.Text = "";
             foreach (var target in package.Targets.Where(f => !f.IsAny).OrderBy(f => f.Framework).ThenByDescending(f => f.Version))
@@ -644,6 +654,10 @@ public sealed partial class Shell
     void Load(string path) => Work("Reading package", async token =>
     {
         var archive = await ReadSelectedFile(path, token);
+#if BROWSER
+        token.ThrowIfCancellationRequested();
+        await LoadRendering();
+#endif
         token.ThrowIfCancellationRequested();
         Inspect(archive,localPath: path);
     });
