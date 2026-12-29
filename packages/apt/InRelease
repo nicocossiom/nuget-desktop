@@ -2,33 +2,33 @@
 Hash: SHA512
 
 Architectures: amd64 arm64
-Date: Tue, 29 Dec 2026 14:05:58 +0000
+Date: Tue, 29 Dec 2026 19:36:00 +0000
 Origin: NuGet Desktop
 MD5Sum:
- 12c3d84470de1b83f3779095573edba0             1722 Packages
- 3137bcfbbc224e1fa62b341ba4f88135              787 Packages.gz
+ 3bcc044fa04754f557f03310618507b8             1788 Packages
+ d403bd68a971b957d9279b73bf528d83              813 Packages.gz
 SHA1:
- dd9d2200764615b5ff3a4c0d4d124164a5e8aeff             1722 Packages
- 77df6ba3e47eccd21b1d367ee5f490c0e5edef9c              787 Packages.gz
+ 37828765bcf3b59f65d7cd96cb4ed46c31ba1580             1788 Packages
+ aadb9259c2d78947dcac88540e8a24f7b8ed1df7              813 Packages.gz
 SHA256:
- 56de71d71e983332cf1f55f44610dee1dd7793a338138efbd80d4058e817f2ce             1722 Packages
- ebd02634275ef3f31c2e989d866519f9c4f3613bae9efd658056d303622fb33b              787 Packages.gz
+ 15b377b2bda812e8c1eccb9e86c95f0b8d3c08242fadd1529b7290eee0572ebd             1788 Packages
+ e961c450e179a5d45c17b3b9a069927723c281d2cb429634b2ea91ddb698b7d3              813 Packages.gz
 SHA512:
- 1e5ed65788ca9ec1d774cf705a45622a35e2df978cbb77372a0cfa72276bf5fc38d38a2c89f4b73fca4403f214cff6830240fa6d8fe682ecacec35f39118bd48             1722 Packages
- 3c3d4f248506fbdf8219bbc73851fec09c7ffcaa4b3ca5087bc03a017ee012bdfe5d22359c5e85f5da6acb093831bf02ae83b6a1919fcb630b8e0ed35555682d              787 Packages.gz
+ b5f26e0182d8d9d03af79a155849441662f033390c5d07236a251bac757d9332e5a5ffd34c3b0297f1adad84078d24bf52d859940a90f614445188905c53e8be             1788 Packages
+ 8b74a6b5c5f007726839c3b7d2db857e22e92a31d00aad500657c28895e55a57cfd378b4298e0baba391faa9cdbec066170293e4e5c010425469225ce898ecab              813 Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iQIzBAEBCgAdFiEEOhsHNwilnxNhGfzpkjiBeh1IYJ0FAmszvkYACgkQkjiBeh1I
-YJ1yDRAAgidyKykA+TyjuL8BMk35+3iVnp07PC3ueXbYDBtCa42p/vsZr/LrxT2Y
-q7GyJpvSkB/ycl3aI/zPN7zV1FmxiTTb0aRNyXOXSvrM8hP2MgHSZMfazNGjK9YP
-5G/vTRpZCFPQNrOyS9nHHsAoXYm9BF3nsFzVsEo8Ts8RuTInJabGoiJge/qCP7Rk
-y3OZGi22HyJqjI5fjNzTu2HvHO9CxDQtKwE7/dDUAEJ1e1kTCu34wS/N9yHWvv/D
-h+gBNgGDwQMrWgvWcFx6UBAVTFhVYn6VTczpzqaXYQvG219up/UqEgRZZWq84a2s
-r0l7E38wflYOB9ige7vftJoc6R9WoQF4QdY0yNhnAW++g5okdYJc4pNgYiHYJbEE
-0H660EBI/bkjatrmpnFrKlvp7U2NC5bGL6NUV5U11ZlGJ8NGOeh99+J+Dksv19oB
-hKObKnw8olGQZVEn8Pm1LYRxBiiLKafvARrY4dAX5dM9zir7DbLj3/cp2ul+BpJq
-VO/n1WMftO0kfNExuM5GWgdbjyT1oiRQ7Egqx29QxfcPpSdiirusN/kyXUZl/6Zq
-dI0CLpX48m/Dsa02rCUlbzFsr9Xg43NKnKBuq1TklWyPkK1tUU5aS0O7/rE2iO9J
-8sfZyyf6hbbYzklPkKjlY7fOpKmhJD2vujbFjb/Hh4skko58DpA=
-=Y82Y
+iQIzBAEBCgAdFiEEOhsHNwilnxNhGfzpkjiBeh1IYJ0FAms0C6AACgkQkjiBeh1I
+YJ17ExAAimvXKxjL2M3l9vvKfQ6cfZ3ib/PyZvS6KBmPUnskI9ctIE7g92+0hb7U
+SnxsxomjOJ2At6nXrddK6/sZ/Sqw6plKzpousH771fpfhOHyUgd+zayizyIXxXLW
+rWRZlfa5zI0SA0RLjPfVHlN1IaGPOHuFo9itZSYT2Nsb4tMFI6reaR5Un6Dk8fQU
+fVmXviBiPwe0LCZaPy09tguDbwjMSx+rIMaKVplGNq+6VXFBIhuKwlPkiqn2O6B2
+ltP2dDCN6ZikGd2voTP5ifSQIqcczqgkb5d1X4yWDtQw4osumNz/PkMSxpeAiGQF
+OuDfELQMjVeDqN7uBKLrfpz0eDy0o+l1tSVZTg0aEvLICDghfsznWL8cBUNbiUaU
+cVSNu/junPW5jop3MNBhchXlKN4ym/6uV3wHKqcL0q5MYAb5CakqgttIYkgxTTyv
+gCdmhqcOjGJ7XIfCYj6WpVMlaPdqRL9WXnSTxlwGgfwJpATIIObSxbo/fwkbaVr/
+WC4gz6TiLzKeqpadTNl+JmD9VIFiG27xNF1L2armRIXaBnVdNSZNGXOz/s++SLE7
+Hu+8nNXojEZ0yEVME3KIXxp5tip0l8Qn7oVZzV/X3CgF6iWvzHbkbrPyJitM19RO
+fGgc9mDqEtxCJyNs/15hEEGFqbd9FDBAkzbF0KZQPJMgQxxE0fQ=
+=VQV2
 -----END PGP SIGNATURE-----
