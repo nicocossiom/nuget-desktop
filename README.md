@@ -32,6 +32,17 @@ The desktop downloads include the .NET runtime. On macOS, open the DMG and drag 
 
 [Release notes](https://github.com/nicocossiom/nuget-desktop/releases/tag/v1.1.0) · [SHA-256 checksums](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0/SHA256SUMS.txt) · [Installation and build instructions](docs/packaging.md)
 
+### Install with a package manager
+
+On macOS, add this repository as a Homebrew tap and install the cask.
+
+```sh
+brew tap nicocossiom/nuget-desktop https://github.com/nicocossiom/nuget-desktop.git
+brew install --cask nicocossiom/nuget-desktop/nuget-desktop
+```
+
+On Linux, [add the signed APT or DNF repository](distribution/README.md#linux) once. Then use `sudo apt install nuget-desktop` or `sudo dnf install nuget-desktop` and get updates with the rest of your system.
+
 ## What you can do
 
 ### Find packages and compare versions
