@@ -25,7 +25,7 @@ public class GitHubTests
             var settings = NuGet.Configuration.Settings.LoadSpecificSettings(root.FullName, "NuGet.Config");
             var source = Assert.Single(new NuGet.Configuration.PackageSourceProvider(settings).LoadPackageSources());
             Assert.Equal(feed.Address, source.Source);
-            Assert.True(source.Credentials?.Password == login.Password);
+            Assert.Equal(login.Password, source.Credentials?.Password);
             Assert.Throws<InvalidOperationException>(() => GroupFeeds.AddToUserConfig(path, feed, new("bob", "another")));
             var prefs = new Preferences { FileName = Path.Combine(root.FullName, "prefs.json"), Sources = [feed],
                 RememberedGitHub = [new("alice", true, null), new("bob", false, null)] };

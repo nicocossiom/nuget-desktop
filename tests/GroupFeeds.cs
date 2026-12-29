@@ -4,6 +4,33 @@ using Xunit;
 
 public class GroupFeedTests
 {
+    [Fact]
+    public void ProviderKeepsRotatingTokensOutOfConfig()
+    {
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux() &&
+            Environment.GetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS") == null) return;
+        var root = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(root.FullName, "NuGet.Config");
+        var feed = Feed.Create("A/Sub", "https://git.invalid/api/v4/groups/4/-/packages/nuget/index.json");
+        try
+        {
+            GroupFeeds.AddToUserConfig(path, feed, new("tester", "fixture-password"));
+            Assert.True(File.Exists(Path.Combine(root.FullName, "plugins/netcore/CredentialProvider.NuGetDesktop/CredentialProvider.NuGetDesktop.dll")));
+            Assert.DoesNotContain("fixture-password", File.ReadAllText(path));
+            Assert.Equal("fixture-password", NuGetAccess.Read(path, feed.Address)?.Password);
+            Assert.Null(NuGetAccess.Read(path, feed.Address + "/other"));
+            Assert.Throws<InvalidOperationException>(() => GroupFeeds.AddToUserConfig(path, feed, new("other", "different")));
+            Assert.Single(GroupFeeds.ReplaceToken(path, new Uri("https://git.invalid"), "tester", "fixture-password", "new-key"));
+            Assert.Equal("new-key", NuGetAccess.Read(path, feed.Address)?.Password);
+            Assert.DoesNotContain("new-key", File.ReadAllText(path));
+        }
+        finally
+        {
+            new CredentialVault(path).Forget("nuget", feed.Address);
+            root.Delete(true);
+        }
+    }
+
     sealed class Handler : HttpMessageHandler
     {
         internal readonly List<string> Calls = [];

@@ -73,7 +73,9 @@ The desktop app connects to GitHub Packages, GitLab.com and self-managed GitLab 
 
 Add local folders, NuGet v2 feeds and v3 service indexes. Import or export source lists, test connections, and choose how each feed authenticates. Desktop can reuse matching credentials from your existing NuGet configuration.
 
-On Windows, **Set up for NuGet** adds a supported GitHub or GitLab feed to your user’s `NuGet.Config` so other NuGet tools can use it. The app backs up existing settings and encrypts the token for your Windows user. Signing out of the app leaves that entry in place.
+For saved app logins, NuGet Desktop uses Windows Credential Manager, macOS Keychain or Linux Secret Service. Linux requires `libsecret` and an unlocked keyring in the desktop session.
+
+**Set up for NuGet** adds a supported GitHub or GitLab feed to your user’s `NuGet.Config` and backs up existing settings. Windows encrypts the token for your user. On macOS and Linux, setup installs a [NuGet credential provider](https://learn.microsoft.com/en-us/nuget/reference/extensibility/nuget-cross-platform-plugins) in `~/.nuget/plugins/netcore/CredentialProvider.NuGetDesktop`. It requires the .NET 10 runtime or later and retrieves a separate token from the system vault for the exact feed URL. Signing out of the app leaves external access in place.
 
 | Private feed credentials | Windows NuGet setup |
 | --- | --- |

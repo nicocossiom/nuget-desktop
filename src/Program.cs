@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Platform.Storage;
 #if BROWSER
 using Avalonia.Browser;
 #elif !STORE_BUILD
@@ -63,7 +64,11 @@ public sealed partial class App : Application
         var state = Preferences.Load(out var warning, profile);
         var builder = AppBuilder.Configure(() => new App { preferences = state, startupWarning = warning }).UsePlatformDetect();
         // Avalonia selects its renderer before the main window is created.
-        if (OperatingSystem.IsWindows() && !state.HardwareAcceleration)
+        if (OperatingSystem.IsMacOS() && !state.HardwareAcceleration)
+            builder.With(new AvaloniaNativePlatformOptions { RenderingMode = [AvaloniaNativeRenderingMode.Software] });
+        else if (OperatingSystem.IsLinux() && !state.HardwareAcceleration)
+            builder.With(new X11PlatformOptions { RenderingMode = [X11RenderingMode.Software] });
+        else if (OperatingSystem.IsWindows() && !state.HardwareAcceleration)
             builder.With(new Win32PlatformOptions { RenderingMode = [Win32RenderingMode.Software] });
 #if STARTUP_PROBE
         else if (OperatingSystem.IsWindows() && profile != null &&
@@ -128,6 +133,12 @@ public sealed partial class App : Application
                     if (state.Theme == Themes.System && desktop.MainWindow is Shell shell) shell.ApplyAppearance();
                 };
             desktop.MainWindow = new Shell(state, startupWarning, desktop.Args ?? []);
+            if (OperatingSystem.IsMacOS() && this.TryGetFeature<IActivatableLifetime>() is { } activation)
+                activation.Activated += (_, e) =>
+                {
+                    if (e is FileActivatedEventArgs files && desktop.MainWindow is Shell window)
+                        window.OpenExternalFiles(files.Files.Select(f => f.TryGetLocalPath()).OfType<string>().ToArray());
+                };
 #if STARTUP_PROBE
             if (desktop.Args is ["--startup-probe", _])
                 StartupProbe.Run((Shell)desktop.MainWindow, state.FileName);

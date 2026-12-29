@@ -30,7 +30,7 @@ done
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 cp -R "$APP_DIR" "$stage/app"
-cp tools/linux/{nuget-desktop.desktop,nfpm.yaml} src/Assets/NuGetDesktop.png "$stage/"
+cp tools/linux/{nuget-desktop.desktop,nuget-desktop.xml,nfpm.yaml} src/Assets/NuGetDesktop.png "$stage/"
 cd "$stage"
 base="NuGetDesktop-$1-linux-$arch"
 tar -czf "$output/$base.tar.gz" -C app .

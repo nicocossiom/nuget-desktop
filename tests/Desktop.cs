@@ -28,6 +28,43 @@ public sealed class DesktopFixture : IDisposable
 public class Desktop(DesktopFixture desktopFixture)
 {
     [Fact]
+    public async Task OnlyMacIconChangesBackgroundWithTheme()
+    {
+        await desktopFixture.Session.Dispatch<bool>(async () =>
+        {
+            foreach (var frame in new[] { Shell.Frame.Mac, Shell.Frame.Windows, Shell.Frame.Linux })
+            {
+                var prefs = new Preferences { FileName = desktopFixture.Profile(), Theme = "light" };
+                var shell = new Shell(prefs, "", frame);
+                shell.Show();
+                await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+                var logo = shell.GetVisualDescendants().OfType<Image>().Single(image =>
+                    Avalonia.Automation.AutomationProperties.GetName(image) == "NuGet Desktop");
+                SkiaSharp.SKColor Pixel(int x, int y)
+                {
+                    using var png = new MemoryStream();
+                    ((Avalonia.Media.Imaging.Bitmap)logo.Source!).Save(png, new Avalonia.Media.Imaging.PngBitmapEncoderOptions());
+                    using var bitmap = SkiaSharp.SKBitmap.Decode(png.ToArray());
+                    return bitmap.GetPixel(x, y);
+                }
+                var light = Pixel(256, 75);
+                prefs.Theme = "dark";
+                shell.ApplyAppearance();
+                if (frame == Shell.Frame.Mac)
+                {
+                    Assert.True(light.Red > 220);
+                    Assert.True(Pixel(256, 75).Red < 30);
+                    Assert.True(Pixel(125, 210).Red > 220);
+                    Assert.Equal(new SkiaSharp.SKColor(0, 76, 144), Pixel(270, 245));
+                }
+                else Assert.Equal(light, Pixel(256, 75));
+                shell.Close();
+            }
+            return true;
+        }, default);
+    }
+
+    [Fact]
     public void AdapterSelectionUsesNameAndFallsBackToDefault()
     {
         Avalonia.Platform.PlatformGraphicsDeviceAdapterDescription[] devices =
@@ -345,6 +382,13 @@ public class Desktop(DesktopFixture desktopFixture)
             foreach (var frame in new[] { Shell.Frame.Mac, Shell.Frame.Linux })
             {
                 var demo = new Shell(new Preferences { FileName = desktopFixture.Profile() }, "", frame) { Width = 900, Height = 620 };
+                if (frame == Shell.Frame.Mac)
+                {
+                    var menu = Assert.IsType<NativeMenu>(NativeMenu.GetMenu(demo));
+                    Assert.Equal(new[] { "File", "View", "Help" }, menu.Items.Cast<NativeMenuItem>().Select(item => item.Header));
+                    Assert.All(menu.Items.Cast<NativeMenuItem>(), item => Assert.NotEmpty(item.Menu!.Items));
+                }
+                else Assert.Null(NativeMenu.GetMenu(demo));
                 demo.Show();
                 Dispatcher.UIThread.RunJobs();
                 Button Get(string id) => demo.GetVisualDescendants().OfType<Button>().Single(b => b.Name == id);

@@ -13,6 +13,8 @@ test -d "$bundle"
 mkdir "$work/image"
 app="$work/image/NuGet Desktop.app"
 ditto "$bundle" "$app"
+plist="$app/Contents/Info.plist"
+plutil -replace CFBundleDocumentTypes -json '[{"CFBundleTypeName":"NuGet package","CFBundleTypeRole":"Viewer","LSHandlerRank":"Alternate","CFBundleTypeExtensions":["nupkg","snupkg","nuspec"]}]' "$plist"
 # Native Apple silicon code needs a valid signature. This is local signing only.
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"

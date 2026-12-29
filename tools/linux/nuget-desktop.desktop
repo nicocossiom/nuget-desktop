@@ -2,7 +2,8 @@
 Type=Application
 Name=NuGet Desktop
 Comment=Browse, inspect and publish NuGet packages
-Exec=nuget-desktop
+Exec=nuget-desktop %F
+MimeType=application/vnd.nuget.package;application/vnd.nuget.manifest+xml;
 Icon=nuget-desktop
 Terminal=false
 Categories=Development;

@@ -64,7 +64,7 @@ public sealed class Preferences
     public bool DiskCache { get; set; } = true;
     public bool CacheOtherFeeds { get; set; } = true;
     public string? PreferredGpu { get; set; }
-    public bool HardwareAcceleration { get; set; }
+    public bool HardwareAcceleration { get; set; } = OperatingSystem.IsMacOS() || OperatingSystem.IsLinux();
     public bool LoadRemoteImages { get; set; } = true;
     public bool GroupSources { get; set; } = true;
     public bool LocalCollapsed { get; set; }
@@ -152,7 +152,13 @@ public sealed class Preferences
             var settings = Settings.LoadDefaultSettings(null);
             foreach (var item in new PackageSourceProvider(settings).LoadPackageSources())
             {
-                try { state.Import(item); }
+                try
+                {
+                    if (!OperatingSystem.IsWindows() && item.Credentials == null &&
+                        NuGetAccess.Read(GroupFeeds.ConfigPath, item.Source) is { } login)
+                        NuGetAccess.Attach(item, login);
+                    state.Import(item);
+                }
                 catch (ArgumentException) { warning = "Skipped unsupported NuGet sources. Use HTTPS or a local folder."; }
             }
         }

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/vnd.nuget.package">
+    <comment>NuGet package</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.nupkg"/>
+    <glob pattern="*.snupkg"/>
+  </mime-type>
+  <mime-type type="application/vnd.nuget.manifest+xml">
+    <comment>NuGet manifest</comment>
+    <sub-class-of type="application/xml"/>
+    <glob pattern="*.nuspec"/>
+  </mime-type>
+</mime-info>

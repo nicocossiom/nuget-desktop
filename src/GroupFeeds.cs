@@ -59,7 +59,22 @@ internal static class GroupFeeds
 
     internal static List<PackageSource> ReplaceToken(string path, Uri server, string user, string old, string replacement)
     {
-        if (!OperatingSystem.IsWindows() || !File.Exists(path)) return [];
+        if (!File.Exists(path)) return [];
+        if (!OperatingSystem.IsWindows())
+        {
+            var config = Settings.LoadSpecificSettings(Path.GetDirectoryName(path)!, Path.GetFileName(path));
+            var updated = new List<PackageSource>();
+            foreach (var item in new PackageSourceProvider(config).LoadPackageSources())
+            {
+                if (GitLabRegistry.Server(new Feed(item.Name, item.Source)) != server ||
+                    NuGetAccess.Read(path, item.Source) is not { } prior || prior.User != user || prior.Password != old) continue;
+                var next = new SessionLogin(user, replacement);
+                NuGetAccess.Save(path, item.Source, next);
+                NuGetAccess.Attach(item, next);
+                updated.Add(item);
+            }
+            return updated;
+        }
         var dir = Path.GetDirectoryName(path)!;
         var original = File.ReadAllBytes(path);
         var temp = Path.Combine(dir, Guid.NewGuid().ToString("N") + ".tmp");
@@ -88,16 +103,26 @@ internal static class GroupFeeds
         finally { File.Delete(temp); }
     }
 
+    internal static string SetupMessage(string user) =>
+        !OperatingSystem.IsWindows()
+            ? $"Add the feed to {ConfigPath}, install the NuGet Desktop credential provider for dotnet (.NET 10 or later), and save {user}’s token in {CredentialVault.Name}? It retains all permissions after app sign-out. Existing settings are backed up."
+            : $"Save {user}’s token with all its permissions encrypted in {ConfigPath} for your Windows user? It stays there after sign-out. Existing settings are backed up.";
+
     internal static PackageSource AddToUserConfig(string path, Feed feed, SessionLogin login)
     {
-        if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        if (OperatingSystem.IsBrowser()) throw new PlatformNotSupportedException();
+        var credentials = OperatingSystem.IsWindows() ? PackageSourceCredential.FromUserInput(feed.Name, login.User, login.Password, false, "basic") : null;
+        if (credentials?.IsPasswordClearText == true) throw new InvalidOperationException("Encrypted storage is unavailable.");
         var dir = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(dir);
         var original = File.Exists(path) ? File.ReadAllBytes(path) : null;
         var temp = Path.Combine(dir, Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
-            File.WriteAllBytes(temp, original ?? "<configuration />"u8.ToArray());
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+            if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            using (var stream = new FileStream(temp, options))
+                stream.Write(original ?? "<configuration />"u8.ToArray());
             var settings = Settings.LoadSpecificSettings(dir, Path.GetFileName(temp));
             var provider = new PackageSourceProvider(settings);
             var matches = provider.LoadPackageSources().Where(s => s.Name.Equals(feed.Name, StringComparison.OrdinalIgnoreCase) ||
@@ -105,20 +130,31 @@ internal static class GroupFeeds
             if (matches.Length > 1 || matches.Length == 1 && (matches[0].Name != feed.Name ||
                 matches[0].Source != feed.Address || matches[0].Credentials != null || !matches[0].IsEnabled))
                 throw new InvalidOperationException("This feed name or URL is already configured. Existing settings were preserved.");
-            var credentials = PackageSourceCredential.FromUserInput(feed.Name, login.User, login.Password, false, "basic");
-            if (credentials.IsPasswordClearText) throw new InvalidOperationException("Encrypted storage is unavailable.");
             var source = new PackageSource(feed.Address, feed.Name) { Credentials = credentials };
             if (matches.Length == 0) provider.AddPackageSource(source);
-            else
+            else if (credentials != null)
             {
                 settings.AddOrUpdate("packageSourceCredentials", new CredentialsItem(feed.Name,
-                    credentials.Username, credentials.PasswordText, false, "basic"));
+                    credentials.Username, credentials.PasswordText, credentials.IsPasswordClearText, "basic"));
                 settings.SaveToDisk();
             }
-            if (original == null) File.Move(temp, path);
-            else
+            if (credentials == null)
             {
-                ReplaceUnchanged(temp, path, original, path + "." + Guid.NewGuid().ToString("N") + ".bak");
+                if (NuGetAccess.Read(path, feed.Address) != null)
+                    throw new InvalidOperationException("Credentials already exist for this feed.");
+                NuGetAccess.Install(path);
+                NuGetAccess.Save(path, feed.Address, login);
+                NuGetAccess.Attach(source, login);
+            }
+            try
+            {
+                if (original == null) File.Move(temp, path);
+                else ReplaceUnchanged(temp, path, original, path + "." + Guid.NewGuid().ToString("N") + ".bak");
+            }
+            catch
+            {
+                if (credentials == null) new CredentialVault(path).Forget("nuget", new Uri(feed.Address).AbsoluteUri);
+                throw;
             }
             return source;
         }
@@ -178,12 +214,12 @@ public sealed partial class Shell
                         Draw();
                     }
                     if (existing == null) actions.Children.Add(Button("Add to app", Add, true));
-                    if (!OperatingSystem.IsWindows() || account.Session != null || !source.Enabled) return;
+                    if (OperatingSystem.IsBrowser() || account.Session != null || !source.Enabled) return;
                     actions.Children.Add(Button(configured ? "Add NuGet credentials…" : "Set up for NuGet…", () =>
                     {
                         row.Children.Remove(actions);
                         row.Children.Add(Label($"{source.Name} · {source.Address}", 13));
-                        row.Children.Add(Label($"Save this account’s token encrypted in {GroupFeeds.ConfigPath} for your Windows user. It retains all its permissions, including any write access. Signing out of the app will not remove it. Existing configuration is backed up.", 13, "Muted"));
+                        row.Children.Add(Label(GroupFeeds.SetupMessage(account.User), 13, "Muted"));
                         row.Children.Add(Row(Button("Cancel", Draw), Button(configured ? "Save credentials" : "Add source", () =>
                         {
                             if (accounts.GetValueOrDefault(server) != account) return;
@@ -200,7 +236,7 @@ public sealed partial class Shell
                             }
                             catch (Exception)
                             {
-                                status.Text = "Could not add source. Check for an existing name or URL, file permissions and encryption support.";
+                                status.Text = "Could not add source. Check for an existing name or URL and file permissions.";
                                 return;
                             }
                             Draw();

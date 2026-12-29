@@ -8,6 +8,12 @@ public sealed partial class Shell
     internal static string L(string key) => spanish ? key switch
     {
         "Microsoft Store manages updates for this installation." => "Microsoft Store administra las actualizaciones de esta instalación.",
+        "File" => "Archivo",
+        "View" => "Ver",
+        "Help" => "Ayuda",
+        "NuGet Desktop Help" => "Ayuda de NuGet Desktop",
+        "Open local package…" => "Abrir paquete local…",
+        "Search packages and commands" => "Buscar paquetes y comandos",
         "All packages" => "Todos los paquetes",
         "Selected feeds" => "Orígenes seleccionados",
         "Favorites" => "Favoritos",
@@ -165,7 +171,7 @@ public sealed partial class Shell
         "Connections" => "Conexiones",
         "Search by name" => "Buscar por nombre",
         "Create a dedicated personal access token with the api scope. This grants broad read and write access, including publishing. Choose a legacy token and the latest expiration date GitLab allows." => "Crea un token de acceso personal exclusivo para esta aplicación con el permiso api. Concede amplios permisos de lectura y escritura, incluida la publicación. Elige un token clásico (legacy) y la fecha de caducidad más lejana que permita GitLab.",
-        "Renewal runs only while the app is open. It invalidates copies in scripts and on other devices. Matching encrypted Windows user NuGet.Config entries are updated on renewal or reconnect." => "El token solo se renueva mientras la aplicación está abierta. La renovación invalida las copias en scripts y otros dispositivos. Al renovar o volver a conectar, se actualizan las entradas cifradas correspondientes del archivo NuGet.Config del usuario de Windows.",
+        "Renewal runs only while the app is open. It invalidates copies in scripts and on other devices. Matching NuGet credentials saved by this app are updated on renewal or reconnect." => "El token solo se renueva mientras la aplicación está abierta. La renovación invalida las copias en scripts y otros dispositivos. Al renovar o volver a conectar, se actualizan las credenciales de NuGet correspondientes guardadas por la aplicación.",
         "Load images from public HTTPS sites. These sites can see your IP address." => "Cargar imágenes desde sitios HTTPS públicos. Estos sitios pueden ver tu dirección IP.",
         "Publish despite version warnings" => "Publicar pese a las advertencias de versión",
         "Accept version warnings and " => "Aceptar las advertencias de versión y ",
@@ -323,6 +329,9 @@ public sealed partial class Shell
             if (choice.SelectedIndex < 0 || spanish == (choice.SelectedIndex == 1)) return;
             spanish = choice.SelectedIndex == 1;
             state.Language = spanish ? "es" : "en";
+#if !BROWSER
+            if (OperatingSystem.IsMacOS()) InstallMacMenu();
+#endif
             if (searchCaption != null) searchCaption.Text = L("Search");
             Save();
             Travel(0);

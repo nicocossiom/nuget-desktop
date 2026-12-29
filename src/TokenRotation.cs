@@ -157,9 +157,9 @@ public sealed partial class Shell
     bool SavePlan(Uri server, GitAccount account, RotationPlan? plan, bool reconnect = false) =>
         vault.Store("gitlab", server.AbsoluteUri, new SavedGit(account.User, account.Token, null, "", plan, account.Info, account.LastRotation, reconnect));
 
-    void UpdateWindowsToken(Uri server, GitAccount account, string old)
+    void UpdateNuGetToken(Uri server, GitAccount account, string old)
     {
-        if (!OperatingSystem.IsWindows()) return;
+        if (OperatingSystem.IsBrowser()) return;
         try
         {
             foreach (var source in GroupFeeds.ReplaceToken(GroupFeeds.ConfigPath, server, account.User, old, account.Token))
@@ -213,7 +213,7 @@ public sealed partial class Shell
                 if (!SavePlan(server, account, next)) throw new InvalidOperationException();
                 account.Plan = next;
                 account.RotationWarning = null;
-                UpdateWindowsToken(server, account, old);
+                UpdateNuGetToken(server, account, old);
                 status.Text = $"{server.Authority} · GitLab token renewed until {replacement.Plan.Expires:yyyy-MM-dd} UTC.";
             }
             catch (Exception ex) when (RotationPlan.Rejected(ex))

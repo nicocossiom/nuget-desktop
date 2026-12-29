@@ -20,6 +20,7 @@
   <Import Project="../ui-tests/Automation.local.targets" Condition="Exists('../ui-tests/Automation.local.targets')" />
   <ItemGroup>
     <AvaloniaResource Include="Assets/NuGetDesktop.png" />
+    <AvaloniaResource Include="Assets/NuGetDesktop.mac*.png" />
     <None Include="../NOTICE.txt" Link="NOTICE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <AssemblyMetadata Include="UpdateFeed" Value="$(UpdateFeed)" Condition="'$(UpdateFeed)' != ''" />
@@ -45,5 +46,17 @@
   <Target Name="BundleAssemblyVerifier" AfterTargets="Publish"
           Condition="('$(RuntimeIdentifier)' == 'linux-x64' Or '$(RuntimeIdentifier)' == 'linux-arm64' Or '$(RuntimeIdentifier)' == 'osx-x64' Or '$(RuntimeIdentifier)' == 'osx-arm64') And '$(BundleVerifier)' != 'false'">
     <Exec Command="bash &quot;$(MSBuildProjectDirectory)/../tools/bundle-verifier.sh&quot; &quot;$(PublishDir)&quot; &quot;$(RuntimeIdentifier)&quot;" />
+  </Target>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == '' Or $(RuntimeIdentifier.StartsWith('osx-')) Or $(RuntimeIdentifier.StartsWith('linux-'))">
+    <ProjectReference Include="../provider/Provider.csproj" ReferenceOutputAssembly="false" PrivateAssets="all"
+        GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishAot;PublishTrimmed;PublishSingleFile" />
+  </ItemGroup>
+  <Target Name="BundleNuGetProvider" BeforeTargets="GetCopyToOutputDirectoryItems;GetCopyToPublishDirectoryItems" DependsOnTargets="ResolveProjectReferences"
+      Condition="'$(RuntimeIdentifier)' == '' Or $(RuntimeIdentifier.StartsWith('osx-')) Or $(RuntimeIdentifier.StartsWith('linux-'))">
+    <ItemGroup>
+      <_ProviderFiles Include="../provider/bin/$(Configuration)/net10.0/*.dll;../provider/bin/$(Configuration)/net10.0/*.json" />
+      <ContentWithTargetPath Include="@(_ProviderFiles)"
+          TargetPath="provider/%(_ProviderFiles.Filename)%(_ProviderFiles.Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
   </Target>
 </Project>

@@ -76,7 +76,8 @@ public sealed partial class Shell
     Control AboutSettings()
     {
         var version = typeof(App).Assembly.GetName().Version?.ToString(3);
-        var icon = new Image { Name = "AboutIcon", Source = appIcon, Width = 76, Height = 76 };
+        var icon = new Image { Name = "AboutIcon", Width = 76, Height = 76 };
+        icon.Bind(Image.SourceProperty, titleIcon!.GetObservable(Image.SourceProperty));
         var product = Stack(4, Label("NuGet Desktop", 22), Label($"Version {version}", 14, "Muted"));
         product.VerticalAlignment = VerticalAlignment.Center;
         var source = new HyperlinkButton
@@ -141,7 +142,7 @@ public sealed partial class Shell
         panel.Children.Insert(1, Card(Columns("*,Auto", Stack(4, Label(L("Use browser tabs"), 17),
             Label(L("Middle-click or choose Open in new tab to open a separate browser tab. App tabs share sign-ins. Existing tabs stay open."), 13, "Muted")), browserTabs)));
 #endif
-        if (OperatingSystem.IsWindows())
+        if (!OperatingSystem.IsBrowser())
         {
             var acceleration = Switch("HardwareAcceleration", state.HardwareAcceleration, value => state.HardwareAcceleration = value);
             AutomationProperties.SetName(acceleration, L("Hardware acceleration"));
@@ -152,7 +153,7 @@ public sealed partial class Shell
             var picker = Stack(6, Label(L("Preferred GPU")), gpu);
             void UpdatePicker()
             {
-                picker.IsVisible = state.HardwareAcceleration;
+                picker.IsVisible = OperatingSystem.IsWindows() && state.HardwareAcceleration;
                 if (!picker.IsVisible || gpu.ItemsSource != null) return;
                 var names = GraphicsAdapters.Names();
                 names.Insert(0, L("Automatic"));

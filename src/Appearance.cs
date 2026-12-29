@@ -25,19 +25,32 @@ public sealed partial class Shell
         var old = appIcon;
         appIcon = ProductIcon();
 #if !BROWSER
-        Icon = new WindowIcon(appIcon);
+        SetDesktopIcon();
 #endif
         if (titleIcon != null) titleIcon.Source = appIcon;
         old.Dispose();
     }
 
+#if !BROWSER
+    void SetDesktopIcon()
+    {
+        if (macIcon && OperatingSystem.IsMacOS() &&
+            Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime)
+            MacDockIcon.Set(appIcon);
+        else Icon = new WindowIcon(appIcon);
+    }
+#endif
+
     Bitmap ProductIcon()
     {
-        using var source = AssetLoader.Open(new Uri("avares://NuGetDesktop/Assets/NuGetDesktop.png"));
+        var palette = Themes.Resolve(state.Theme, state.Accent);
+        var asset = !macIcon ? "NuGetDesktop.png" :
+            palette.Dark ? "NuGetDesktop.mac.dark.png" : "NuGetDesktop.mac.png";
+        using var source = AssetLoader.Open(new Uri($"avares://NuGetDesktop/Assets/{asset}"));
         if (!state.AccentLogo) return new Bitmap(source);
 
         // The blue folder's red channel carries the neutral highlights and white NuGet mark.
-        var color = Color.Parse(Themes.Resolve(state.Theme, state.Accent).Accent);
+        var color = Color.Parse(palette.Accent);
         // Keep the white symbol legible even for very pale custom accents.
         var scale = Math.Min(1, 200d / Math.Max(1, 0.299 * color.R + 0.587 * color.G + 0.114 * color.B));
         using var image = SKBitmap.Decode(source);

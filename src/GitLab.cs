@@ -229,7 +229,7 @@ public sealed partial class Shell
                         if (!state.RememberedGitLab.Contains(server.AbsoluteUri)) next.Plan = null;
                         accounts[server] = next; Navigation();
                         if (prior is { Reconnect: true } && prior.User == next.User && persist && state.RememberedGitLab.Contains(server.AbsoluteUri))
-                            UpdateWindowsToken(server, next, prior.Token);
+                            UpdateNuGetToken(server, next, prior.Token);
                         RefreshNotices();
                         if (prior != null) await ForgetPrivateCache(); else ResetReads();
                     }
@@ -272,7 +272,7 @@ public sealed partial class Shell
             : Stack(10,
             Label(L("Create a dedicated personal access token with the api scope. This grants broad read and write access, including publishing. Choose a legacy token and the latest expiration date GitLab allows."), 13, "Muted"),
             ActionButton("Create token", "M10,3 V17 M3,10 H17", Open), pat, remember, automatic,
-            Label(L("Renewal runs only while the app is open. It invalidates copies in scripts and on other devices. Matching encrypted Windows user NuGet.Config entries are updated on renewal or reconnect."), 12, "Muted"),
+            Label(L("Renewal runs only while the app is open. It invalidates copies in scripts and on other devices. Matching NuGet credentials saved by this app are updated on renewal or reconnect."), 12, "Muted"),
             ActionButton("Connect", PlugIcon, Connect, true));
         var cancel = Button("Cancel", () => { pat.Text = ""; form.IsVisible = false; });
         cancel.IsVisible = target == null;

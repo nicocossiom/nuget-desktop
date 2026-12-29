@@ -76,6 +76,7 @@ public sealed partial class Shell : Window
         if (mode == FeedAuth.Anonymous) return feed.Authentication == FeedAuth.Anonymous ? "Anonymous · Overrides automatic access" : "Anonymous · No matching credentials";
         return sessions.TryGetValue(feed.Address, out var login) ? $"{login.User} · " + (remembered.Contains(feed.Address) ? CredentialVault.Name : "This session") : "Sign in required";
     }
+    readonly bool macIcon;
     Avalonia.Media.Imaging.Bitmap appIcon;
     readonly Dictionary<string, SessionLogin> sessions = [];
     readonly StackPanel footer = Stack(3);
@@ -105,6 +106,7 @@ public sealed partial class Shell : Window
 
     internal Shell(Preferences preferences, string warning, Frame frame, string[]? files = null)
     {
+        macIcon = frame == Frame.Mac && !OperatingSystem.IsBrowser();
         Name = "MainWindow";
         status.Name = "Status";
         status.IsVisible = false;
@@ -126,9 +128,10 @@ public sealed partial class Shell : Window
         appIcon = ProductIcon();
 #else
         _ = Task.Run(disk.Cleanup);
+
         Title = "NuGet Desktop";
         appIcon = ProductIcon();
-        Icon = new WindowIcon(appIcon);
+        SetDesktopIcon();
         Width = state.WindowWidth;
         Height = state.WindowHeight;
         if (state.WindowX is int x && Screens.All.Any(s => s.WorkingArea.Contains(new PixelPoint(x + 80,state.WindowY + 20))))
@@ -235,6 +238,7 @@ public sealed partial class Shell : Window
 #if BROWSER
         StartBrowser();
 #else
+        if (frame == Frame.Mac) InstallMacMenu();
         InitializeSources(warning, files);
 #endif
     }
@@ -249,17 +253,25 @@ public sealed partial class Shell : Window
         catch (Exception) { warning = "Could not restore all saved credentials. Check " + CredentialVault.Name + "."; }
         finally { IsEnabled = true; }
         if (appClosed) return;
-        var paths = files?.Where(p => Path.IsPathFullyQualified(p) && File.Exists(p)).ToArray() ?? [];
-        if (paths.Length == 1 && Path.GetExtension(paths[0]).Equals(".nuspec", StringComparison.OrdinalIgnoreCase))
-            OpenManifest(paths[0]);
-        else if (paths.Length > 0) AddLocalPackages(paths);
-        else Browse(null);
+        OpenExternalFiles([.. pendingFiles, .. files ?? []], true);
+        pendingFiles.Clear();
         if (state.AutoUpdate && files != null) _ = UpdateOnExit();
         StartRenewals();
         watch.Tick += (_, _) => CheckFavorites(false);
         watch.Start();
         CheckFavorites(false);
         if (warning.Length > 0) status.Text = warning;
+    }
+
+    readonly List<string> pendingFiles = [];
+    internal void OpenExternalFiles(string[] files, bool startup = false)
+    {
+        if (!IsEnabled && !startup) { pendingFiles.AddRange(files); return; }
+        var paths = files.Where(p => Path.IsPathFullyQualified(p) && File.Exists(p)).ToArray();
+        if (paths.Length == 1 && Path.GetExtension(paths[0]).Equals(".nuspec", StringComparison.OrdinalIgnoreCase))
+            OpenManifest(paths[0]);
+        else if (paths.Length > 0) AddLocalPackages(paths);
+        else if (startup) Browse(null);
     }
 
     static IBrush Brush(string key) => (IBrush)Application.Current!.Resources[key]!;

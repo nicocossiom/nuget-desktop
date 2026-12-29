@@ -263,14 +263,14 @@ public sealed partial class Shell
             else if (existing.Authentication is FeedAuth.Basic or FeedAuth.Token)
                 tools.Children.Add(Button("Manage existing login", () => Edit(existing, true)));
             else tools.Children.Add(Button($"Use @{login.User} in app", () => Apply(false)));
-            if (OperatingSystem.IsWindows() && state.CredentialsFor(existing ?? feed) == null &&
+            if (!OperatingSystem.IsBrowser() && state.CredentialsFor(existing ?? feed) == null &&
                 (existing == null || string.Equals(existing.GitHubUser, login.User, StringComparison.OrdinalIgnoreCase)))
                 tools.Children.Add(Button("Set up for NuGet…", () =>
                 {
                     tools.Children.Clear();
-                    tools.Children.Add(Label($"Save @{login.User}’s token with all its permissions encrypted in {GroupFeeds.ConfigPath}? It stays there after sign-out. Existing settings are backed up.", 13, "Muted"));
+                    tools.Children.Add(Label(GroupFeeds.SetupMessage(login.User), 13, "Muted"));
                     tools.Children.Add(Button("Cancel", Draw));
-                    tools.Children.Add(Button("Save for Windows user", () => Apply(true), true));
+                    tools.Children.Add(Button("Save for current user", () => Apply(true), true));
                 }));
         }
         Draw();
