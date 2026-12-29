@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../site"
-base=https://nicocossiom.github.io/homebrew-nuget-desktop
+base=https://nicocossiom.github.io/nuget-desktop/packages
 cat > nuget-desktop.sources <<EOF
 Types: deb
 URIs: $base/apt/
@@ -24,7 +24,7 @@ cat > index.html <<EOF
 <title>NuGet Desktop packages</title>
 <style>body{font:18px/1.6 system-ui;max-width:42rem;margin:10vh auto;padding:1rem;color-scheme:light dark}code{overflow-wrap:anywhere}</style>
 <h1>NuGet Desktop packages</h1>
-<p><a href="https://github.com/nicocossiom/homebrew-nuget-desktop#readme">Install with Homebrew, APT or DNF</a></p>
+<p><a href="https://github.com/nicocossiom/nuget-desktop/blob/main/distribution/README.md">Install with Homebrew, APT or DNF</a></p>
 <p>Release signing key fingerprint<br><code>$SIGNING_FINGERPRINT</code></p>
 <p><a href="nuget-desktop.asc">Public key</a> · <a href="nuget-desktop.sources">APT source</a> · <a href="nuget-desktop.repo">DNF repository</a></p></html>
 EOF

@@ -7,7 +7,7 @@ public sealed partial class Shell
     static bool spanish;
     internal static string L(string key) => spanish ? key switch
     {
-        "Microsoft Store manages updates for this installation." => "Microsoft Store administra las actualizaciones de esta instalaci\u00f3n.",
+        "Microsoft Store manages updates for this installation." => "Microsoft Store administra las actualizaciones de esta instalación.",
         "All packages" => "Todos los paquetes",
         "Selected feeds" => "Orígenes seleccionados",
         "Favorites" => "Favoritos",

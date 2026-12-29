@@ -26,7 +26,7 @@ dotnet publish web -c Release -o web/bin/site
 python -m http.server 8080 --bind 127.0.0.1 --directory web/bin/site/wwwroot
 ```
 
-Open [the local explorer](http://127.0.0.1:8080/). For GitHub Pages, preserve the `_framework` directory and both `.wasm` and `.wasm.gz` files from the Release output. The loader can use the SDK’s gzip files even on a static server without content negotiation. It verifies the decompressed bytes against the runtime manifest and falls back to the original files when needed. No API server or credentials are required.
+Open [the local explorer](http://127.0.0.1:8080/). Keep the existing `packages/` directory on the `gh-pages` branch when deploying the web app. It serves the signed Linux repositories. For GitHub Pages, preserve the `_framework` directory and both `.wasm` and `.wasm.gz` files from the Release output. The loader can use the SDK’s gzip files even on a static server without content negotiation. It verifies the decompressed bytes against the runtime manifest and falls back to the original files when needed. No API server or credentials are required.
 
 Keep `version.txt` alongside `index.html`. The app checks it when the tab becomes visible, comes back online or has been open for 15 minutes. A change offers Reload or Later. The browser caches verified WebAssembly files per site path, removes obsolete entries and fetches missing or damaged files as needed. This cache excludes registry data and credentials. Keep the manifest, service worker, icons and scripts in the same directory structure as the Release output.
 

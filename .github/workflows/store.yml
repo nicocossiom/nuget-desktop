@@ -10,8 +10,7 @@ on:
         description: Use a local test identity (cannot submit)
         type: boolean
         default: false
-  push:
-    branches: [feature/package-distribution]
+  pull_request:
     paths: ['src/**', 'tools/store/**', '.github/workflows/store.yml']
 
 permissions:
@@ -41,7 +40,7 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}
           VERSION: ${{ inputs.version || '1.1.0' }}
-          TEST_IDENTITY: ${{ github.event_name == 'push' || inputs.test_identity }}
+          TEST_IDENTITY: ${{ github.event_name == 'pull_request' || inputs.test_identity }}
           IDENTITY: ${{ vars.STORE_IDENTITY_NAME }}
           PUBLISHER: ${{ vars.STORE_PUBLISHER }}
           DISPLAY_NAME: ${{ vars.STORE_PUBLISHER_DISPLAY_NAME }}

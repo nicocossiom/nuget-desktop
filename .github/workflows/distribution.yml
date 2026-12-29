@@ -1,9 +1,8 @@
 name: Test package repositories
 on:
   workflow_dispatch:
-  push:
-    branches: [feature/package-distribution]
-    paths: ['distribution/**', '.github/workflows/distribution.yml']
+  pull_request:
+    paths: ['Casks/**', 'distribution/**', '.github/workflows/distribution.yml']
 permissions:
   contents: read
 jobs:
@@ -21,10 +20,7 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'
         run: |
-          cd distribution
-          git init -q
-          git add Casks
-          git -c user.name=CI -c user.email=ci@example.org commit -qm 'Test tap'
+          git switch -c tap-test
           brew tap nicocossiom/nuget-desktop "file://$PWD"
           brew install --cask nicocossiom/nuget-desktop/nuget-desktop
           app="/Applications/NuGet Desktop.app"

@@ -6,6 +6,8 @@ To build from source, run the commands below from the repository root on a match
 
 ## Windows
 
+For Store builds and submission steps, see [Microsoft Store packaging](microsoft-store.md).
+
 Open **Settings → System → About** and check **System type**. Choose the ARM64 download for an Arm processor or x64 for Intel or AMD. Run the installer or launch `NuGetDesktop.exe` from the extracted portable ZIP.
 
 To build locally, use native PowerShell 7.4 or newer and Visual Studio C++ build tools for the machine's architecture.

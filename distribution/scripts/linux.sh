@@ -5,7 +5,7 @@ export LC_ALL=C
 cd "$(dirname "$0")/.."
 : "${SIGNING_FINGERPRINT:?Set the full public fingerprint of the signing key}"
 [[ "$SIGNING_FINGERPRINT" =~ ^[[:xdigit:]]{40}$ ]]
-version=$(awk -F'"' '/^  version /{print $2}' Casks/nuget-desktop.rb)
+version=$(awk -F'"' '/^  version /{print $2}' ../Casks/nuget-desktop.rb)
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 root=$PWD
 mkdir site

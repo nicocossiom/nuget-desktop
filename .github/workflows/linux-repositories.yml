@@ -1,4 +1,4 @@
-name: Publish signed Linux repositories
+name: Build signed Linux repositories
 on:
   workflow_dispatch:
 
@@ -30,20 +30,13 @@ jobs:
           trap 'gpgconf --kill gpg-agent; rm -rf -- "$GNUPGHOME"' EXIT
           printf '%s' "$PRIVATE_KEY" | gpg --batch --import
           unset PRIVATE_KEY
-          bash scripts/linux.sh
-          bash scripts/check-linux.sh
-      - uses: actions/upload-pages-artifact@v3
+          bash distribution/scripts/linux.sh
+          cmp distribution/nuget-desktop.asc distribution/site/nuget-desktop.asc
+          bash distribution/scripts/check-linux.sh
+      - uses: actions/upload-artifact@v4
         with:
-          path: site
-  deploy:
-    needs: package
-    runs-on: ubuntu-24.04
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+          name: signed-linux-repositories
+          path: distribution/site/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

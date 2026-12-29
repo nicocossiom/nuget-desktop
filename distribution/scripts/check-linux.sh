@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../site"
 key="$PWD/nuget-desktop.asc"
-grep -Fx 'baseurl=https://nicocossiom.github.io/homebrew-nuget-desktop/rpm/$basearch/' nuget-desktop.repo
+grep -Fx 'baseurl=https://nicocossiom.github.io/nuget-desktop/packages/rpm/$basearch/' nuget-desktop.repo
 grep -Fx 'repo_gpgcheck=1' nuget-desktop.repo
 grep -Fx 'gpgcheck=1' nuget-desktop.repo
 grep -Fx 'Signed-By: /etc/apt/keyrings/nuget-desktop.asc' nuget-desktop.sources
