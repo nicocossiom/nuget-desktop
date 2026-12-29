@@ -1,12 +1,14 @@
-# Build desktop packages
+# Install or build desktop packages
 
-The [releases page](https://github.com/nicocossiom/nuget-desktop/releases/latest) lists published downloads. The commands below build local packages from the repository root. They use an example version and do not publish a release.
+The [releases page](https://github.com/nicocossiom/nuget-desktop/releases/latest) lists published downloads. Compare your download with the SHA-256 values in the release. Extract portable archives in full. The Windows and macOS installers are unsigned, and macOS may block installation.
 
-Use a matching x64 or ARM64 host with the .NET 10 SDK. Local packages are unsigned and do not check for updates by default.
+To build from source, run the commands below from the repository root on a matching x64 or ARM64 host with the .NET 10 SDK. Local packages are unsigned and do not check for updates by default.
 
 ## Windows
 
-Open **Settings → System → About** and check **System type**. Use native PowerShell 7.4 or newer and Visual Studio C++ build tools for the machine's architecture.
+Open **Settings → System → About** and check **System type**. Choose the ARM64 download for an Arm processor or x64 for Intel or AMD. Run the installer or launch `NuGetDesktop.exe` from the extracted portable ZIP.
+
+To build locally, use native PowerShell 7.4 or newer and Visual Studio C++ build tools for the machine's architecture.
 
 ```powershell
 ./tools/package.ps1 -Version 1.1.0
@@ -16,7 +18,9 @@ Find the installer and portable ZIP under `artifacts/win-x64` or `artifacts/win-
 
 ## macOS
 
-Use a native .NET 10 SDK and PowerShell 7.4 or newer on the Mac that matches your target. Install the Xcode command line tools and Homebrew, then run
+Choose the Apple silicon or Intel installer to match your Mac. Open the `.pkg` to install NuGet Desktop.
+
+To build locally, use a native .NET 10 SDK and PowerShell 7.4 or newer on the Mac that matches your target. Install the Xcode command line tools and Homebrew, then run
 
 ```sh
 brew install cmake openssl@3
@@ -31,25 +35,25 @@ Run `uname -m`. Choose `linux-x64` for `x86_64` or `linux-arm64` for `aarch64`. 
 
 The Linux packages target recent Debian, Ubuntu and Fedora systems with glibc 2.38 or newer, OpenSSL 3 and an X11 or XWayland session.
 
-After building the packages below, choose the installation command for your distribution from the output directory.
+Run the command for your distribution in the directory containing the download.
 
 | Distribution | Install | Remove |
 | --- | --- | --- |
-| Debian or Ubuntu | `sudo apt install ./NuGetDesktop-1.1.0-preview.2-linux-x64.deb` | `sudo apt remove nuget-desktop` |
-| Fedora | `sudo dnf install ./NuGetDesktop-1.1.0-preview.2-linux-x64.rpm` | `sudo dnf remove nuget-desktop` |
+| Debian or Ubuntu | `sudo apt install ./NuGetDesktop-1.1.0-linux-x64.deb` | `sudo apt remove nuget-desktop` |
+| Fedora | `sudo dnf install ./NuGetDesktop-1.1.0-linux-x64.rpm` | `sudo dnf remove nuget-desktop` |
 
 Open **NuGet Desktop** in the application menu or run `nuget-desktop`. The packages install the app under `/opt/nuget-desktop`. Install a newer package manually to update.
 
-The [packaging workflow](../.github/workflows/preview.yml) installs and removes the DEB on Ubuntu 24.04 for each architecture and checks the RPM contents and digests. A local build also opened under Ubuntu 26.04 with WSLg. Installation on Debian and Fedora remains untested.
+The [packaging workflow](../.github/workflows/desktop-packages.yml) installs and removes the DEB on Ubuntu 24.04 for each architecture and checks the RPM contents and digests. A local build also opened under Ubuntu 26.04 with WSLg. Installation on Debian and Fedora remains untested.
 
 ### Build Linux packages
 
-The Linux packaging script expects a version of the form `X.Y.Z-preview.N` for local test builds. Build on a system compatible with your target. Newer build hosts can raise the minimum library versions.
+The Linux packaging script expects a version of the form `X.Y.Z`. Build on a system compatible with your target. Newer build hosts can raise the minimum library versions.
 
 Install the .NET 10 SDK, Clang, CMake, Make, binutils, curl, OpenSSL and zlib development headers and [nFPM](https://github.com/goreleaser/nfpm/releases/tag/v2.49.2) on your PATH. Start with an empty publish directory. Everything in it goes into both packages.
 
 ```sh
-version=1.1.0-preview.2
+version=1.1.0
 dotnet publish src -c Release -r linux-x64 --self-contained \
   -p:PublishAot=true -p:WithAutomation=false -p:DebugType=none \
   -p:Version="$version" -o artifacts/linux-x64/app

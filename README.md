@@ -20,14 +20,17 @@
 
 ## Get the app
 
-| Platform | Download or run |
-| --- | --- |
-| Web · desktop and mobile | [Open the web app](https://nicocossiom.github.io/nuget-desktop/) · [Install from your browser](web/README.md#install-as-an-app) |
-| Windows x64 | [Installer](https://github.com/nicocossiom/nuget-desktop/releases/latest/download/NuGetDesktop-win-Setup.exe) · [Portable ZIP](https://github.com/nicocossiom/nuget-desktop/releases/latest/download/NuGetDesktop-win-Portable.zip) |
-| Linux x64 | [Tar archive](https://github.com/nicocossiom/nuget-desktop/releases/latest/download/NuGetDesktop-linux-x64.tar.gz) |
-| macOS, Windows and Linux · x64 and ARM64 | [Build from source](docs/packaging.md) |
+[Open the web app](https://nicocossiom.github.io/nuget-desktop/) on desktop or mobile, or [install it from your browser](web/README.md#install-as-an-app).
 
-The [desktop downloads](https://github.com/nicocossiom/nuget-desktop/releases/latest) include the .NET runtime. [Check the SHA-256 values](https://github.com/nicocossiom/nuget-desktop/releases/latest/download/SHA256SUMS.txt) and extract portable archives in full. On Linux, launch `./NuGetDesktop` from the extracted directory.
+| Desktop 1.1.0 | x64 (Intel or AMD) | ARM64 (Apple silicon or Arm PCs) |
+| --- | --- | --- |
+| Windows | [Installer](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0/NuGetDesktop-1.1.0-win-x64-Setup.exe) · [Portable ZIP](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0/NuGetDesktop-1.1.0-win-x64-Portable.zip) | [Installer](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0/NuGetDesktop-1.1.0-win-arm64-Setup.exe) · [Portable ZIP](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0/NuGetDesktop-1.1.0-win-arm64-Portable.zip) |
+| Linux | [DEB](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0/NuGetDesktop-1.1.0-linux-x64.deb) · [RPM](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0/NuGetDesktop-1.1.0-linux-x64.rpm) · [Tar.gz](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0/NuGetDesktop-1.1.0-linux-x64.tar.gz) | [DEB](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0/NuGetDesktop-1.1.0-linux-arm64.deb) · [RPM](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0/NuGetDesktop-1.1.0-linux-arm64.rpm) · [Tar.gz](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0/NuGetDesktop-1.1.0-linux-arm64.tar.gz) |
+| macOS | [Intel PKG](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0/NuGetDesktop-1.1.0-osx-x64.pkg) | [Apple silicon PKG](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0/NuGetDesktop-1.1.0-osx-arm64.pkg) |
+
+The desktop downloads include the .NET runtime. The installers are unsigned and macOS may block the unnotarized packages. Extract portable archives in full before launching.
+
+[Release notes](https://github.com/nicocossiom/nuget-desktop/releases/tag/v1.1.0) · [SHA-256 checksums](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0/SHA256SUMS.txt) · [Installation and build instructions](docs/packaging.md)
 
 ## What you can do
 
