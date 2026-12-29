@@ -48,7 +48,7 @@ jobs:
           ./tools/store/pack.ps1 -Version $env:VERSION -Architecture $env:ARCH `
             -IdentityName $env:IDENTITY -Publisher $env:PUBLISHER -PublisherDisplayName $env:DISPLAY_NAME `
             -TestIdentity:($env:TEST_IDENTITY -eq 'true')
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: msix-${{ matrix.arch }}
           path: artifacts/store/${{ matrix.arch }}/*.msix

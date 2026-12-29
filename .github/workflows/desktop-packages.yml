@@ -149,7 +149,7 @@ jobs:
             test ! -e /usr/bin/nuget-desktop
             test ! -e /opt/nuget-desktop/NuGetDesktop
           '
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-${{ matrix.rid }}
           path: dist/

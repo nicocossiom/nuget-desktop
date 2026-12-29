@@ -70,7 +70,7 @@ jobs:
       - name: Launch installed app through Launch Services
         if: "!cancelled() && env.APP != ''"
         run: python3 tools/desktop-smoke.py "$APP" screenshots
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: "!cancelled() && env.APP != ''"
         with:
           name: macos-installed-screens-${{ matrix.rid }}
