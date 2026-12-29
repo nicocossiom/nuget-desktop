@@ -16,7 +16,11 @@ cd "$temp"
 for arch in arm64 x64; do
     for ext in deb rpm; do
         file=NuGetDesktop-$version-linux-$arch.$ext
-        curl --fail --silent --show-error --location --retry 3 "https://github.com/nicocossiom/nuget-desktop/releases/download/v$version/$file" -o "$file"
+        if [[ -n ${RELEASE_FILES:-} ]]; then
+            cp "$RELEASE_FILES/$file" "$file"
+        else
+            curl --fail --silent --show-error --location --retry 3 "https://github.com/nicocossiom/nuget-desktop/releases/download/v$version/$file" -o "$file"
+        fi
         awk -v file="$file" '$2 == file' "$root/linux.sha256" | sha256sum --check
     done
 done

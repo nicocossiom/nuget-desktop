@@ -48,6 +48,6 @@ Check the fingerprint again when DNF asks to trust the key. Use `sudo dnf upgrad
 
 ## Maintainers
 
-Update the cask version and both DMG digests, then update the four release filenames and hashes in `linux.sha256`. The repository build checks the pinned downloads before signing the RPMs and APT and RPM metadata. Signed RPMs differ from the unsigned GitHub downloads.
+The [desktop release workflow](../.github/workflows/release.yml) generates the Homebrew cask and Linux download pins on a distribution branch, signs and verifies the repositories, and updates only `packages/` on the existing Pages site. Review the [promotion steps](../CONTRIBUTING.md#release-a-desktop-version). Signed RPMs differ from the unsigned GitHub downloads.
 
 The **Build signed Linux repositories** workflow runs manually from main. It uses the dedicated signing key in the `LINUX_SIGNING_KEY` Actions secret and the full `SIGNING_FINGERPRINT` variable. The public key must match [nuget-desktop.asc](nuget-desktop.asc). Download the resulting artifact and deploy only its contents under `packages/` on the existing `gh-pages` branch. Preserve that directory when deploying the web app. Never publish the signing keyring.

@@ -2,6 +2,20 @@
 
 Issues and focused pull requests are welcome. For a bug, include the app version, operating system, feed type, expected behavior and steps to reproduce. Use a public package or a minimal synthetic archive. Remove account names, private source addresses, credentials and internal paths from logs and screenshots.
 
+## Branches and checks
+
+Start a topic branch from `develop` in your fork and open a pull request back to `develop`. Only the repository's `develop` branch can be promoted to `main`. Both branches require a pull request, resolved conversations and passing **Desktop checks**. Use merge commits when promoting to keep the shared history. Sync `main` back into `develop` after a promotion.
+
+The public checks exercise package workflows, Markdown rendering, Avalonia headless controls, local registry operations, system credential stores, native app launches and screenshot comparisons on Windows, Linux and macOS. No private feed, live account or external UI driver is required. Fork contributions must use synthetic fixtures. Publishing and signing run separately on the upstream `main` branch.
+
+## Release a desktop version
+
+1. Prepare `releases/X.Y.Z.md` and change the single line in `VERSION` to a higher stable version in a PR to `develop`.
+2. Review and merge a promotion PR from `develop` to `main`. The [release workflow](.github/workflows/release.yml) runs only when `VERSION` changes on main, or when dispatched explicitly on main. It builds and tests both architectures, verifies Linux signatures and the Windows update hashes, then creates the tag and publishes the downloads.
+3. Review the generated `distribution/vX.Y.Z` branch and merge its checksum, Homebrew and README updates into `develop`. Promote these updates to `main` without changing `VERSION`. The workflow also deploys the signed Linux repositories to the existing Pages site.
+
+If a job fails, inspect the logs and rerun failed jobs. Before publication, a code fix can be promoted and the workflow dispatched on main. After publication, keep the tag and packages immutable. Retry only failed downstream jobs or ship a new version. Microsoft Store submissions are managed independently.
+
 ## Run locally
 
 Install the .NET 10 SDK. From the repository root run

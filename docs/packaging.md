@@ -46,7 +46,7 @@ Run the command for your distribution in the directory containing the download.
 
 Open **NuGet Desktop** in the application menu or run `nuget-desktop`. The packages install the app under `/opt/nuget-desktop`. Install a newer package manually to update.
 
-The [packaging workflow](../.github/workflows/desktop-packages.yml) installs and removes the DEB on Ubuntu 24.04 for each architecture and checks the RPM contents and digests. A local build also opened under Ubuntu 26.04 with WSLg. Installation on Debian and Fedora remains untested.
+The [packaging workflow](../.github/workflows/desktop-packages.yml) installs, launches and removes the DEB on Ubuntu 24.04 and the RPM in a Fedora container on both architectures. A local build also opened under Ubuntu 26.04 with WSLg. Debian installation remains untested.
 
 ### Build Linux packages
 

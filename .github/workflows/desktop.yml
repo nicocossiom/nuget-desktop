@@ -1,5 +1,6 @@
 name: Desktop compatibility
 on:
+  workflow_call:
   pull_request:
   workflow_dispatch:
 
@@ -8,7 +9,29 @@ permissions:
   actions: read
 
 jobs:
+  target:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check contribution target
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        env:
+          SOURCE: ${{ github.event.pull_request.head.repo.full_name }}
+        run: |
+          if [[ "$SOURCE" != "$GITHUB_REPOSITORY" || "$GITHUB_HEAD_REF" != develop ]]; then
+            echo "::error::Send changes to develop. Only the repository's develop branch can promote to main."
+            exit 1
+          fi
+
+  gate:
+    name: Desktop checks
+    needs: [target, desktop, gallery]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.target.result }}" = success && test "${{ needs.desktop.result }}" = success && test "${{ needs.gallery.result }}" = success
+
   desktop:
+    needs: target
     strategy:
       fail-fast: false
       matrix:
