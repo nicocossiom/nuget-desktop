@@ -1,0 +1,34 @@
+Package: nuget-desktop
+Architecture: arm64
+Version: 1.1.0
+Priority: optional
+Section: devel
+Maintainer: Nicolás Cossío <nicocossiom@users.noreply.github.com>
+Installed-Size: 80950
+Depends: libc6 (>= 2.38), libstdc++6, libfontconfig1, libice6, libsm6, libx11-6, libxext6, libxrender1, libxrandr2, libxcursor1, libxi6, libssl3t64 | libssl3, libicu78 | libicu76 | libicu74, zlib1g
+Filename: ./NuGetDesktop-1.1.0-linux-arm64.deb
+Size: 33157268
+MD5sum: 5671497a481f4cfc8061e0b1c56efc40
+SHA1: 0fe99dbb78bff2924bea41a6fed824ec13c8d372
+SHA256: 4cc3fb38c023fce45c3910110571c86ace778ba24d7a04502221e115810c38e4
+SHA512: 71c8b3c671a08dd24f31074f721294b8a928e7d2a03fee999b039d97d68021a6b2ae18cf177232b0f99b2ad9f86e94cc88af8e8d9e69c2b4628a0f7041252b27
+Homepage: https://github.com/nicocossiom/nuget-desktop
+Description: Browse, inspect, compare and publish NuGet packages.
+
+Package: nuget-desktop
+Architecture: amd64
+Version: 1.1.0
+Priority: optional
+Section: devel
+Maintainer: Nicolás Cossío <nicocossiom@users.noreply.github.com>
+Installed-Size: 80416
+Depends: libc6 (>= 2.38), libstdc++6, libfontconfig1, libice6, libsm6, libx11-6, libxext6, libxrender1, libxrandr2, libxcursor1, libxi6, libssl3t64 | libssl3, libicu78 | libicu76 | libicu74, zlib1g
+Filename: ./NuGetDesktop-1.1.0-linux-x64.deb
+Size: 34841244
+MD5sum: 52c0dd6dffc96baeaa31f2a841657cda
+SHA1: 37996ccbf6d156679ec4dbc3f05d68a0ca047584
+SHA256: 58570a36b1388bb5efe57a67c7ab4deac04fffdb9634e1f4f66337145c1dd3ea
+SHA512: 57bdadee98f1c8b3922840278945661586e790df790b12cbdc0c7df8789b3486cf018e7edf869f3e9b23949fb5ca05ea935ae9c42a5c37acfab5b761c5eb1d23
+Homepage: https://github.com/nicocossiom/nuget-desktop
+Description: Browse, inspect, compare and publish NuGet packages.
+

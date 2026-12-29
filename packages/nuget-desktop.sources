@@ -1,0 +1,5 @@
+Types: deb
+URIs: https://nicocossiom.github.io/nuget-desktop/packages/apt/
+Suites: ./
+Architectures: amd64 arm64
+Signed-By: /etc/apt/keyrings/nuget-desktop.asc

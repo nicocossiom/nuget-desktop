@@ -1,0 +1,15 @@
+Architectures: amd64 arm64
+Date: Tue, 29 Dec 2026 14:05:58 +0000
+Origin: NuGet Desktop
+MD5Sum:
+ 12c3d84470de1b83f3779095573edba0             1722 Packages
+ 3137bcfbbc224e1fa62b341ba4f88135              787 Packages.gz
+SHA1:
+ dd9d2200764615b5ff3a4c0d4d124164a5e8aeff             1722 Packages
+ 77df6ba3e47eccd21b1d367ee5f490c0e5edef9c              787 Packages.gz
+SHA256:
+ 56de71d71e983332cf1f55f44610dee1dd7793a338138efbd80d4058e817f2ce             1722 Packages
+ ebd02634275ef3f31c2e989d866519f9c4f3613bae9efd658056d303622fb33b              787 Packages.gz
+SHA512:
+ 1e5ed65788ca9ec1d774cf705a45622a35e2df978cbb77372a0cfa72276bf5fc38d38a2c89f4b73fca4403f214cff6830240fa6d8fe682ecacec35f39118bd48             1722 Packages
+ 3c3d4f248506fbdf8219bbc73851fec09c7ffcaa4b3ca5087bc03a017ee012bdfe5d22359c5e85f5da6acb093831bf02ae83b6a1919fcb630b8e0ed35555682d              787 Packages.gz
