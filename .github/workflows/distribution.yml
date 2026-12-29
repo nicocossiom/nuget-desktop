@@ -1,0 +1,48 @@
+name: Test package repositories
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/package-distribution]
+    paths: ['distribution/**', '.github/workflows/distribution.yml']
+permissions:
+  contents: read
+jobs:
+  brew:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-latest, macos-26-intel]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install cask from a temporary tap
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          cd distribution
+          git init -q
+          git add Casks
+          git -c user.name=CI -c user.email=ci@example.org commit -qm 'Test tap'
+          brew tap nicocossiom/nuget-desktop "file://$PWD"
+          brew install --cask nicocossiom/nuget-desktop/nuget-desktop
+          app="/Applications/NuGet Desktop.app"
+          codesign --verify --deep --strict "$app"
+          lipo "$app/Contents/MacOS/NuGetDesktop" -verify_arch "$(uname -m)"
+          brew uninstall --cask nuget-desktop
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Test release assets using a disposable signing key
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y rpm createrepo-c apt-utils dnf
+          export GNUPGHOME=$(mktemp -d)
+          gpg --batch --passphrase '' --quick-generate-key 'CI check <ci@example.org>' rsa3072 sign 1d
+          export SIGNING_FINGERPRINT=$(gpg --with-colons --list-secret-keys | awk -F: '$1=="fpr"{print $10; exit}')
+          bash distribution/scripts/linux.sh
+          bash distribution/scripts/check-linux.sh
