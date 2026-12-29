@@ -1,0 +1,42 @@
+name: Repackage stable Mac apps
+on:
+  push:
+    branches: [feature/macos-dmg]
+permissions:
+  contents: read
+jobs:
+  dmg:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            rid: osx-arm64
+            digest: 803c4b4846c5de1e9cf879a9325bae3aa49ef6b549818581965628b590468807
+          - runner: macos-26-intel
+            rid: osx-x64
+            digest: 1a37ead867b376f264ec3e0289d74152c60bf5cdee3c371b544d138e39c7cfd8
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          base=NuGetDesktop-1.1.0-${{ matrix.rid }}
+          curl -fsSL --retry 3 "https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0/$base.pkg" -o "$base.pkg"
+          echo "${{ matrix.digest }}  $base.pkg" | shasum -a 256 -c -
+          bash tools/package-dmg.sh "$base.pkg" "$base.dmg"
+          bash tools/check-dmg.sh "$base.dmg"
+          exe="/Applications/NuGet Desktop.app/Contents/MacOS/NuGetDesktop"
+          "$exe" &
+          pid=$!
+          sleep 10
+          kill -0 "$pid"
+          kill "$pid"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dmg-${{ matrix.rid }}
+          path: '*.dmg'
+          if-no-files-found: error
