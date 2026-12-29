@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "NuGet Desktop",
+  "short_name": "NuGet",
+  "description": "Search NuGet feeds, browse package versions and inspect local packages.",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#191919",
+  "background_color": "#f4f4f4",
+  "categories": ["developer", "productivity"],
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "./maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

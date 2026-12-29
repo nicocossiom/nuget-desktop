@@ -2,19 +2,76 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https:; worker-src 'self' blob:; font-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https:; worker-src 'self' blob:; manifest-src 'self'; font-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="referrer" content="no-referrer">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="data:,">
-  <title>NuGet Desktop · Web preview</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <link rel="icon" href="./icon.svg">
+  <link rel="manifest" href="./app.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+  <meta name="application-name" content="NuGet Desktop">
+  <meta name="apple-mobile-web-app-title" content="NuGet Desktop">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#f4f4f4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)">
+  <title>NuGet Desktop</title>
   <style>
     html, body, #app { height:100%; margin:0; overflow:hidden }
-    #loading { position:fixed; inset:0; display:grid; place-content:center; font:16px system-ui; color-scheme:light dark; background:Canvas; color:CanvasText }
+    body {
+      box-sizing:border-box; height:100dvh; background:#f4f4f4;
+      padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    @media (prefers-color-scheme:dark) { body { background:#1e1e1e } }
+    #loading {
+      color-scheme:light dark;
+      --ink:#191919; --muted:#666; --accent:#191919; --track:#dedede;
+      position:fixed; inset:0; display:grid; place-items:center;
+      color:var(--ink); background:radial-gradient(ellipse at 50% 40%, #fff, #f4f4f4 65%);
+      font:14px/1.5 system-ui,sans-serif;
+    }
+    #loading section { width:min(80vw, 320px); text-align:center }
+    #loading img { display:block; margin:auto; width:min(84px, 23vh); filter:drop-shadow(0 8px 10px #005a9e22) }
+    #loading h1 { font-size:26px; letter-spacing:-.04em; font-weight:650; margin:12px 0 28px }
+    #loading progress { display:block; appearance:none; width:100%; height:5px; background:var(--track); border:0; border-radius:6px; overflow:hidden; accent-color:var(--accent) }
+    #loading progress::-webkit-progress-bar { background:var(--track) }
+    #loading progress::-webkit-progress-value { background:var(--accent); border-radius:6px; transition:width .18s ease-out }
+    #loading progress::-moz-progress-bar { background:var(--accent) }
+    #loading p { display:flex; justify-content:space-between; margin:10px 0 0; color:var(--muted); font-variant-numeric:tabular-nums }
+    #loading button { margin-top:16px; border:0; border-radius:8px; padding:10px 22px; background:var(--accent); color:#fff; font:inherit; cursor:pointer }
+    @media (prefers-color-scheme:dark) {
+      #loading { --ink:#fff; --muted:#bbb; --track:#444; --accent:#fff; background:radial-gradient(ellipse at 50% 40%, #2d2d2d, #1e1e1e 65%) }
+    }
+    @media (prefers-color-scheme:dark) { #loading button { color:#000 } }
+    @media (prefers-reduced-motion:reduce) {
+      #loading progress::-webkit-progress-value { transition:none }
+    }
+    #update {
+      position:fixed; bottom:calc(16px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
+      width:max-content; max-width:calc(100% - 48px); padding:12px;
+      color:#fff; background:#252526; border-radius:12px; box-shadow:0 4px 20px #0003;
+      font:14px system-ui,sans-serif;
+    }
+    #update:not([hidden]) { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+    #update button { font:inherit; border:0; color:inherit; background:transparent; padding:10px 14px; cursor:pointer }
+    #update #reload { background:#fff; color:#191919; border-radius:6px; margin-left:auto }
   </style>
 </head>
 <body>
   <div id="app"></div>
-  <div id="loading" role="status">Loading NuGet Desktop…</div>
-  <script type="module" src="./main.js"></script>
+  <div id="loading">
+    <section>
+      <img src="./icon.svg" alt="">
+      <h1>NuGet Desktop</h1>
+      <progress aria-label="App files loaded"></progress>
+      <p><span role="status">Preparing the app…</span><span id="count" aria-hidden="true"></span></p>
+      <button hidden>Try again</button>
+    </section>
+  </div>
+  <aside id="update" hidden aria-label="App update">
+    <span role="status">A new version is available.</span>
+    <button id="reload">Reload</button>
+    <button id="later">Later</button>
+  </aside>
+  <script type="module" src="./boot.js"></script>
 </body>
 </html>
