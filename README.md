@@ -24,8 +24,10 @@
 | --- | --- |
 | Web · desktop and mobile | [Open in your browser](https://nicocossiom.github.io/nuget-desktop/) · [Install as a web app](web/README.md#install-as-an-app) |
 | Windows x64 | [Installer](https://github.com/nicocossiom/nuget-desktop/releases/latest/download/NuGetDesktop-win-Setup.exe) · [Portable ZIP](https://github.com/nicocossiom/nuget-desktop/releases/latest/download/NuGetDesktop-win-Portable.zip) |
-| Linux x64 | [Tar archive](https://github.com/nicocossiom/nuget-desktop/releases/latest/download/NuGetDesktop-linux-x64.tar.gz) · [Build preview DEB and RPM packages](docs/packaging.md#linux-x64) |
-| macOS · Apple silicon and Intel | [Build a native installer on your Mac](docs/packaging.md#macos) · [Use the web app](https://nicocossiom.github.io/nuget-desktop/) |
+| Linux x64 | [Tar archive](https://github.com/nicocossiom/nuget-desktop/releases/latest/download/NuGetDesktop-linux-x64.tar.gz) · [DEB preview](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.1/NuGetDesktop-1.1.0-preview.1-linux-x64.deb) · [RPM preview](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.1/NuGetDesktop-1.1.0-preview.1-linux-x64.rpm) |
+| macOS | [Apple silicon PKG preview](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.1/NuGetDesktop-1.1.0-preview.1-osx-arm64.pkg) · [Intel PKG preview](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.1/NuGetDesktop-1.1.0-preview.1-osx-x64.pkg) |
+
+**[1.1.0 Preview 1](https://github.com/nicocossiom/nuget-desktop/releases/tag/v1.1.0-preview.1)** includes unsigned installers for macOS and Linux. macOS may block the installers because they are not notarized. The RPM has not been tested on Fedora. See [installation and build instructions](docs/packaging.md) and [preview checksums](https://github.com/nicocossiom/nuget-desktop/releases/download/v1.1.0-preview.1/SHA256SUMS.txt).
 
 The [stable downloads](https://github.com/nicocossiom/nuget-desktop/releases/latest) include the .NET runtime. Extract the entire ZIP or tar archive before launching. On Linux, run `./NuGetDesktop` from the extracted directory in a graphical session. [Verify the checksums](https://github.com/nicocossiom/nuget-desktop/releases/latest/download/SHA256SUMS.txt) before installing.
 
