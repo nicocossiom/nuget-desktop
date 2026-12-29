@@ -33,6 +33,16 @@ jobs:
           python-version: '3.12'
       - name: Run desktop and Markdown tests
         run: dotnet test NuGetDesktop.slnx -c Release -p:WithAutomation=false
+      - name: Exercise Linux Secret Service in an isolated session
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gnome-keyring libsecret-1-0 dbus
+          dbus-run-session -- bash -e <<'EOF'
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          printf 'fixture' | gnome-keyring-daemon --unlock --components=secrets
+          dotnet test tests -c Release --no-build -p:WithAutomation=false --filter 'FullyQualifiedName~CredentialRoundTripIsScopedToProfileAndUrl|FullyQualifiedName~ProviderKeepsRotatingTokensOutOfConfig'
+          EOF
       - name: Publish Native AOT with local probes
         run: dotnet publish src -c Release -r ${{ matrix.rid }} --self-contained -p:PublishAot=true -p:StartupProbe=true -p:WithAutomation=false -o artifacts/probe
       - name: Check the bundled verifier

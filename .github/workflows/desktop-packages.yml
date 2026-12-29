@@ -70,6 +70,25 @@ jobs:
           } finally {
             if (!$app.HasExited) { $app.Kill() }
           }
+      - name: Install, launch and uninstall the Windows setup package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Get-Item "dist/NuGetDesktop-$env:VERSION-$env:RID-Setup.exe"
+          $install = Join-Path $env:RUNNER_TEMP 'NuGetDesktopInstall'
+          if (Test-Path $install) { throw 'Expected an empty installation path' }
+          $result = Start-Process $setup.FullName -ArgumentList "--silent --installto `"$install`"" -PassThru -WindowStyle Hidden
+          if (!$result.WaitForExit(120000)) { throw 'Setup timed out' }
+          if ($result.ExitCode -ne 0) { throw "Setup failed with $($result.ExitCode)" }
+          $exe = Get-Item "$install/current/NuGetDesktop.exe"
+          $app = Start-Process $exe.FullName -PassThru -WindowStyle Hidden
+          try {
+            if ($app.WaitForExit(10000)) { throw "Installed app exited with $($app.ExitCode)" }
+          } finally {
+            if (!$app.HasExited) { $app.Kill(); $app.WaitForExit() }
+          }
+          $result = Start-Process "$install/Update.exe" -ArgumentList '--silent uninstall' -Wait -PassThru -WindowStyle Hidden
+          if ($result.ExitCode -ne 0 -or (Test-Path $exe.FullName)) { throw 'Uninstall failed' }
       - name: Build and verify macOS disk image
         if: runner.os == 'macOS'
         run: |
@@ -103,14 +122,31 @@ jobs:
           test "$(dpkg-deb -f dist/*.deb Version)" = "$VERSION"
           tar tzf dist/*.tar.gz | grep -Fx ./NuGetDesktop
           sudo apt-get update -qq
-          sudo apt-get install -y rpm ./dist/*.deb
+          sudo apt-get install -y rpm xvfb xauth ./dist/*.deb
           test -x /usr/bin/nuget-desktop
           /opt/nuget-desktop/osslsigncode --version
+          test -s /opt/nuget-desktop/provider/CredentialProvider.NuGetDesktop.dll
+          xvfb-run -a bash -c 'timeout 10s nuget-desktop; test "$?" = 124'
           test "$(rpm -qp --qf '%{ARCH}' dist/*.rpm)" = "$(uname -m)"
           test "$(rpm -qp --qf '%{VERSION}-%{RELEASE}' dist/*.rpm)" = "$VERSION-1"
           rpm -K --nosignature dist/*.rpm
           rpm -qpl dist/*.rpm | grep -Fx /opt/nuget-desktop/NuGetDesktop
           sudo apt-get remove -y nuget-desktop
+          test ! -e /usr/bin/nuget-desktop
+          test ! -e /opt/nuget-desktop/NuGetDesktop
+      - name: Install, launch and remove the RPM on Fedora
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm -v "$PWD/dist:/packages:ro" fedora:latest bash -euc '
+            dnf install -y /packages/*.rpm xorg-x11-server-Xvfb xorg-x11-xauth
+            test -x /usr/bin/nuget-desktop
+            test -s /opt/nuget-desktop/provider/CredentialProvider.NuGetDesktop.dll
+            /opt/nuget-desktop/osslsigncode --version
+            xvfb-run -a bash -c "timeout 10s nuget-desktop; test \"\$?\" = 124"
+            dnf remove -y nuget-desktop
+            test ! -e /usr/bin/nuget-desktop
+            test ! -e /opt/nuget-desktop/NuGetDesktop
+          '
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.rid }}
