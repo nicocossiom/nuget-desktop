@@ -18,4 +18,10 @@ try {
     $channel = @()
     if ($Rid -eq 'win-arm64') { $channel = @('--channel', 'win-arm64') }
     dotnet vpk pack --packId $packId @channel --packTitle 'NuGet Desktop' --packAuthors 'Nicolás Cossío' --packVersion $Version --runtime $Rid --packDir $folder --mainExe $(if ($IsWindows) { 'NuGetDesktop.exe' } else { 'NuGetDesktop' }) --icon $icon --outputDir "$output/packages-$Version"
+    if ($IsMacOS) {
+        $packages = "$output/packages-$Version"
+        $pkg = @(Get-ChildItem -LiteralPath $packages -Filter '*.pkg')
+        if ($pkg.Count -ne 1) { throw 'Expected one Velopack installer.' }
+        bash tools/package-dmg.sh $pkg[0].FullName "$packages/NuGetDesktop-$Version-$Rid.dmg"
+    }
 } finally { Pop-Location }

@@ -70,20 +70,15 @@ jobs:
           } finally {
             if (!$app.HasExited) { $app.Kill() }
           }
-      - name: Build and verify macOS installer
+      - name: Build and verify macOS disk image
         if: runner.os == 'macOS'
         run: |
           set -euo pipefail
           pwsh ./tools/package.ps1 -Version "$VERSION" -Rid "$RID"
           mkdir dist
-          pkg="dist/NuGetDesktop-$VERSION-$RID.pkg"
-          cp artifacts/"$RID"/packages-"$VERSION"/*.pkg "$pkg"
-          sudo -n /usr/sbin/installer -pkg "$pkg" -target /
-          app="/Applications/NuGet Desktop.app/Contents/MacOS"
-          test -x "$app/NuGetDesktop"
-          lipo "$app/NuGetDesktop" -verify_arch "$(uname -m)"
-          lipo "$app/osslsigncode" -verify_arch "$(uname -m)"
-          "$app/osslsigncode" --version
+          dmg="NuGetDesktop-$VERSION-$RID.dmg"
+          cp "artifacts/$RID/packages-$VERSION/$dmg" dist/
+          bash tools/check-dmg.sh "dist/$dmg"
       - name: Build and verify Linux packages
         if: runner.os == 'Linux'
         run: |

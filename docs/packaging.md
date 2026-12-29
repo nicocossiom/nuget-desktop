@@ -1,6 +1,6 @@
 # Install or build desktop packages
 
-The [releases page](https://github.com/nicocossiom/nuget-desktop/releases/latest) lists published downloads. Compare your download with the SHA-256 values in the release. Extract portable archives in full. The Windows and macOS installers are unsigned, and macOS may block installation.
+The [releases page](https://github.com/nicocossiom/nuget-desktop/releases/latest) lists published downloads. Compare your download with the SHA-256 values in the release. Extract portable archives in full. Windows installers are unsigned. The macOS app is ad hoc signed and has no Apple notarization.
 
 To build from source, run the commands below from the repository root on a matching x64 or ARM64 host with the .NET 10 SDK. Local packages are unsigned and do not check for updates by default.
 
@@ -18,7 +18,7 @@ Find the installer and portable ZIP under `artifacts/win-x64` or `artifacts/win-
 
 ## macOS
 
-Choose the Apple silicon or Intel installer to match your Mac. Open the `.pkg` to install NuGet Desktop.
+Choose the Apple silicon or Intel disk image to match your Mac. Open the `.dmg`, drag **NuGet Desktop** to the **Applications** shortcut, eject the disk image and launch the app from Applications. macOS may block the app because it is not notarized.
 
 To build locally, use a native .NET 10 SDK and PowerShell 7.4 or newer on the Mac that matches your target. Install the Xcode command line tools and Homebrew, then run
 
@@ -27,7 +27,7 @@ brew install cmake openssl@3
 pwsh ./tools/package.ps1 -Version 1.1.0
 ```
 
-Look for the `.pkg` under `artifacts/osx-arm64/packages-1.1.0/` on Apple silicon or `artifacts/osx-x64/packages-1.1.0/` on Intel. The [macOS installation workflow](../.github/workflows/macos.yml) exercises test installers on both architectures.
+Look for the `.dmg` under `artifacts/osx-arm64/packages-1.1.0/` on Apple silicon or `artifacts/osx-x64/packages-1.1.0/` on Intel. The [macOS installation workflow](../.github/workflows/macos.yml) mounts each disk image, copies the app to Applications and runs the installed app on both architectures.
 
 ## Linux
 
