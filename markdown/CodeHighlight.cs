@@ -230,11 +230,13 @@ internal static class CodeHighlight
                     while (lineEnd < length && code[lineEnd] is not ('\n' or '\r'))
                         lineEnd++;
                     int lineLength = lineEnd - cursor;
-                    if (lineLength > 2048 || elapsed.ElapsedMilliseconds > 500) return false;
+                    var remaining = 500 - elapsed.ElapsedMilliseconds;
+                    if (lineLength > 2048 || remaining <= 0) return false;
 
                     string line = cursor == 0 && lineEnd == length ? code : code.Substring(cursor, lineLength);
-                    // The first line also pays for lazy grammar initialization on a cold start.
-                    var result = grammar.TokenizeLine(line, state, TimeSpan.FromMilliseconds(cursor == 0 ? 200 : 50));
+                    // Cold grammar initialization can consume most of the block budget on Intel Macs.
+                    var budget = cursor == 0 ? remaining : Math.Min(50, remaining);
+                    var result = grammar.TokenizeLine(line, state, TimeSpan.FromMilliseconds(budget));
                     state = result.RuleStack;
 
                     int position = 0;
